@@ -1,28 +1,22 @@
-# ZooShell
+# Unix practice
 
-Offline Unix exam practice for Yale CS 201 / CPSC 2010, Fall 2026. Open **index.html** in a browser. No installation, account, or local server is needed. Nothing entered in the trainer runs in a real shell.
+Open **index.html**. The app is a single, offline Bash transcript with 12–15 missing commands. Use later evidence to infer earlier changes. Each blank represents one command or pipeline, and each transcript starts in a fresh simulated session.
 
-## A first study session
+- **Enter** moves to the next blank. **Shift+Enter** goes back. **⌘ Enter** or **Ctrl+Enter** checks entered answers. Enter on the final blank also checks them.
+- **New transcript** changes the setup, transformations, and final task. If you were typing, Undo is available briefly. Only the active transcript is saved locally. There are no accounts or progress screens.
+- **Check answers** compares individual blanks against the evidence. **Compare answer** opens one explanation after an unmatched answer. **Show answers** reveals all worked solutions without replacing your entries.
+- **Command guide** searches commands, examples, shortcuts, and operators. Escape closes it.
 
-1. Start in **Practice**. Read beyond each blank before answering. A later prompt can show what a silent command changed. Enter jumps forward, Shift+Enter goes back, and Enter on the fifth practice command checks the transcript.
-2. Open **Mock exam** and choose **Select review set (P3–6)** for one transcript from each of the four review topics. Select all six principles and six transcripts for comprehensive practice. The clock counts up unless you set a time limit. A countdown continues across reloads and grades on expiry or when you return.
-3. For paper practice, **Print exam + key** puts a fresh selection of questions first, followed by separate solution pages. It uses your topic and length choices. Paper attempts are untracked.
-4. In **Progress**, revisit missed or assisted transcripts. A clean practice run clears the corresponding review item. **Command guide** includes search and quick recall rounds of up to ten cards from the active filter.
+## Content
 
-## What the scores mean
+The [Fall 2026 final review](https://zoo.cs.yale.edu/classes/cs201/fall_2026/lectures/1211.html) specifies Unix through Principle 6. The guide follows the [course Unix notes](https://zoo.cs.yale.edu/classes/cs201/UNIX.html). The original exercises use the missing-command format of Yale’s [Part 3](https://zoo.cs.yale.edu/classes/cs201/fall_2026/lectures/UNIXPart3.redacted), [Part 4](https://zoo.cs.yale.edu/classes/cs201/fall_2026/lectures/UNIXPart4.redacted), [Part 5](https://zoo.cs.yale.edu/classes/cs201/fall_2026/lectures/UNIXPart5.redacted), and [Part 6](https://zoo.cs.yale.edu/classes/cs201/fall_2026/lectures/UNIXPart6.redacted) practice transcripts. Independent study material, with no official exam prediction.
 
-The bank has 30 original five-blank transcripts. Each question is independent. An incorrect command never changes the following evidence. Example dates, paths, accounts, PIDs and system reports are simulated. Assume Bash on Linux with simplified spacing. Each transcript starts a fresh session.
+Seven setup patterns, six data transformations and eight endings combine in 336 ways before file names, rows, branches and operands vary. The stages share data. For example, a missing copy or redirection determines which rows enter a later filter, and the filter changes what a background script prints. The next transcript replaces all three patterns. Patterns can recur in later sessions.
 
-The checker compares tokenized answers, common Bash spelling variants and, for the chmod questions, the resulting permission bits. It does not run an interpreter. Valid alternatives can be missed and textual matches are not a proof of equivalence. Use **Compare answers** for a manual decision. Hints are free in practice. Revealed answers receive no credit. Exam feedback stays hidden until submission. Only the latest submitted exam retains a detailed review, until a new exam replaces it. The last 50 scores, practice attempts and recall progress are stored locally. Use the same browser and file location to keep progress. Browser privacy settings may disable storage.
-
-## Basis and scope
-
-* [Fall 2026 course](https://zoo.cs.yale.edu/classes/cs201/) and [December 11 final review](https://zoo.cs.yale.edu/classes/cs201/fall_2026/lectures/1211.html) specify Unix through Principle 6. The [course Unix guide](https://zoo.cs.yale.edu/classes/cs201/UNIX.html) provides the topic list. Principle 0 covers the command line and editing shortcuts. Principle 7 networking is outside this review.
-* The [practice final](https://zoo.cs.yale.edu/classes/cs201/fall_2026/materials/p-final.pdf) has no Unix section. The question format comes from the separate review transcripts for [Part 3](https://zoo.cs.yale.edu/classes/cs201/fall_2026/lectures/UNIXPart3.redacted), [Part 4](https://zoo.cs.yale.edu/classes/cs201/fall_2026/lectures/UNIXPart4.redacted), [Part 5](https://zoo.cs.yale.edu/classes/cs201/fall_2026/lectures/UNIXPart5.redacted) and [Part 6](https://zoo.cs.yale.edu/classes/cs201/fall_2026/lectures/UNIXPart6.redacted).
-* This is an independent study project. The practice weights, lengths and timers are not official predictions. The guide includes supplemental examples. Some less common commands appear only in the guide and recall drills.
+Assume Bash with GNU utilities, C ordering, newline-terminated text, simulated metadata, and abbreviated spacing. The exercise is to reconstruct the operations, without hardcoding output. Some transcripts have multiple solutions. Student input is never executed. The app models a subset of filters and redirections in memory, compares permission changes by their resulting bits, and recognizes common alternatives for other commands. A mismatch can mean a valid spelling is unsupported. Check the worked solution when unsure. Grading is independent so an early error never hides later evidence.
 
 ## Development
 
-The application is static HTML, CSS and JavaScript, with no external runtime dependencies. Run `node test.cjs` to validate the content and grader. Run `node bundle.cjs` for a portable single-file copy. The optional browser tests use Playwright with locally installed Chrome. Run `node tests/browser.cjs` and `node tests/print.cjs` from the repository root with Playwright available. Screenshots are written in the current directory.
+No dependencies are needed to use the trainer. With Node installed, run `node test.cjs` to exercise 3,000 deterministic sessions and the grader. Use `node bundle.cjs` to produce a self-contained ZooShell.html. The optional `node tests/browser.cjs` smoke test uses Playwright and Chrome. It accepts an alternate HTML file path as its first argument.
 
-Question sets live in foundations.js, discovery.js, advanced.js and challenge.js. Each exercise has a principle number, title, introduction and transcript lines. A string starting with a dollar prompt is a visible command. An array is a missing command with accepted examples, a hint, an explanation and an optional prompt path. Preserve the order of existing sets to maintain saved practice indices. The checker in grade.js handles common syntax variations. Guide rows are stored in guide.js.
+The generator in generator.js returns the transcript and its answer checks. grade.js implements a restricted in-memory filter model. guide.js stores the searchable reference, and app.js handles keyboard controls, session state, rendering, and feedback.

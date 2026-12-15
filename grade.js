@@ -81,17 +81,6 @@ function normalized(text){
   }
   return JSON.stringify(a);
 }
-// For a mode change the whole result matters, including bits that stayed set.
-// Initial and target modes follow from the two visible listings in each exercise.
-const changes = {
-  'chmod 660 notes':[0o600,0o660,'octal'],
-  'chmod g-w notes':[0o660,0o640,'symbolic'],
-  'chmod u+x announce':[0o640,0o740],
-  'chmod g+x announce':[0o740,0o750],
-  'chmod g+w drafts':[0o750,0o770],
-  'chmod 640 src/a.rkt':[0o644,0o640,'octal'],
-  'chmod a-x src/b.rkt':[0o755,0o644,'symbolic']
-};
 function modeResult(spec,before){
   if(/^0?[0-7]{3}$/.test(spec))return parseInt(spec,8);
   let mode=before;
@@ -110,42 +99,167 @@ function modeResult(spec,before){
   }
   return mode;
 }
-function modeCheck(key,target){
-  const [before,after,kind]=changes[target];
-  const [cmd,spec,path,...extra]=JSON.parse(key);
-  if(cmd!=='chmod'||path!==target.split(' ')[2]||extra.length)return false;
-  const numeric=/^\d/.test(spec);
-  if(kind==='octal'&&!numeric||kind==='symbolic'&&numeric)return false;
-  return modeResult(spec,before)===after;
-}
 
-
-function accepted(answer,blank){
-  const key=normalized(answer);
-  if(key&&Object.hasOwn(changes,blank[0][0]))return modeCheck(key,blank[0][0]);
-  return !!key&&blank[0].some(x=>key===normalized(x))
-}
-function diagnosis(answer,blank){
-  const words=lex(answer),target=lex(blank[0][0]);
-  if(!words)return 'Check your quotation marks and backslashes.';
-  if(!words.length)return 'Enter a command first.';
-  if(target[0]==='chmod'&&words[0]==='chmod'&&changes[blank[0][0]]){
-    const [before,after,kind]=changes[blank[0][0]];
-    const result=modeResult(words[1]||'',before);
-    if(result===after&&words[2]===target[2]&&kind)return 'That mode matches, but this blank asks for '+kind+' notation.';
-    if(result!==null&&result!==after)return 'Your change takes '+before.toString(8)+' to '+result.toString(8).padStart(3,'0')+'. Recheck the owner, group and other triplets.';
+// Model a small set of line-oriented filters. All file contents live in memory.
+// Unsupported syntax falls back to answer comparison, never to a real shell.
+function runFilters(source,files){
+  const tokens=lex(source);
+  if(!tokens?.length||tokens.length>100||source.length>450)return null;
+  const steps=[[]],writes=Object.create(null);
+  const clean=w=>w.replace(/^\.\//,'').replace(/\\(.)/g,'$1');
+  const exists=f=>Object.hasOwn(files,f);
+  const validFile=f=>/^[a-zA-Z0-9.][a-zA-Z0-9_.-]*$/.test(f)&&!['.','..'].includes(f);
+  const read=f=>exists(f)?files[f].slice():null;
+  const write=(f,lines,append)=>{
+    if(!validFile(f)||Object.hasOwn(writes,f))return false;
+    writes[f]=[...(append&&exists(f)?read(f):[]),...lines];
+    return true;
+  };
+  for(const tok of tokens){
+    if(tok==='|')steps.push([]);
+    else steps.at(-1).push(tok);
   }
-  if(target[0]==='ls'&&target.includes('-a')&&words.includes('-A'))return 'Uppercase -A omits . and .., which both appear here.';
-  if(target[0]==='ls'&&target.includes('-A')&&words.includes('-a'))return 'Lowercase -a would also list . and .., which do not appear here.';
-  if(target.includes('>>')&&words.includes('>'))return 'A single > replaces the file. Check whether earlier lines survived.';
-  if(target.includes('>')&&words.includes('>>'))return 'Appending would keep the old contents. Check the next listing.';
-  if(target.includes('2>')&&words.includes('>'))return 'That redirects normal output. Which stream carries the diagnostic?';
-  if(target[0]==='diff'&&words[1]===target[2])return 'Check the file order. The < lines come from the first operand.';
-  if(target[0]==='cp'&&words[0]==='mv')return 'Moving removes the source. Look for it again later.';
-  if(target[0]==='mv'&&words[0]==='cp')return 'Copying leaves the original behind. Check the next listing.';
-  if(target[0]==='wc'&&words[0]==='wc'&&target.includes('<')&&!words.includes('<'))return 'A filename operand adds a label to the count. Compare the output.';
-  if(target[0]==='echo'&&answer.includes("'$"))return 'Single quotes keep a dollar sign literal. Does the output show the value?';
-  if(target.includes('&')&&!words.includes('&'))return 'The prompt returns while the process is still running.';
-  if(['kill','fg','bg'].includes(target[0])&&words[0]===target[0])return 'Check the job number in brackets against the process ID. A % selects a shell job.';
-  return blank[1];
+  if(steps.length>12)return null;
+  let out=null;
+  for(const step of steps){
+    let dest=null,append=false,src=null;
+    const args=[];
+    for(let i=0;i<step.length;i++){
+      const t=step[i];
+      if(['<','0<','>','1>','>>','1>>'].includes(t)){
+        const f=step[++i];
+        if(!f||!validFile(clean(f)))return null;
+        if(t.endsWith('<')){
+          if(src!==null||out!==null)return null;
+          src=clean(f);
+        }else{
+          if(dest!==null||step!==steps.at(-1))return null;
+          dest=clean(f);append=t.endsWith('>>');
+        }
+      }else args.push(t.replace(/\\(.)/g,'$1'));
+    }
+    const cmd=args.shift();
+    if(!cmd)return null;
+    let flags='',delim='\t',field=null,chars=null,amount=null;
+    const rest=[];
+    for(let i=0;i<args.length;i++){
+      const v=args[i];
+      if(cmd==='cut'&&/^-[dfc]/.test(v)){
+        const val=v.slice(2)||args[++i];
+        if(!val)return null;
+        if(v[1]==='d')delim=val;
+        if(v[1]==='f')field=val;
+        if(v[1]==='c')chars=val;
+      }else if((cmd==='head'||cmd==='tail')&&/^-(n|\d)/.test(v)){
+        amount=v==='-n'?args[++i]:v.replace(/^-n?/,'');
+        if(!/^\+?\d{1,5}$/.test(amount))return null;
+      }else if(/^-[A-Za-z]+$/.test(v))flags+=v.slice(1);
+      else rest.push(v);
+    }
+    const allowed={cat:'n',head:'',tail:'',tee:'a',cut:'s',nl:'',wc:'lwcm',uniq:'cdui',sort:'nur',grep:'ivcEFx',fgrep:'ivcx',tr:'ds',sed:'n'}[cmd];
+    if(typeof allowed!=='string'||[...flags].some(f=>!allowed.includes(f)))return null;
+    const has=f=>flags.includes(f);
+    let pat;
+    if(['grep','fgrep','sed'].includes(cmd))pat=rest.shift();
+    const parameters=cmd==='tr'||cmd==='tee'?rest.splice(0):[];
+    const paths=rest.map(clean);
+    if(cmd!=='cat'&&paths.length>1)return null;
+    if(paths.length&&src!==null)return null;
+    if(src)paths.push(src);
+    if(paths.length){
+      if(out!==null||paths.some(f=>!exists(f)||f===dest||Object.hasOwn(writes,f)))return null;
+      out=paths.flatMap(read);
+    }
+    if(!out||out.length>500)return null;
+    if(cmd==='cat'||cmd==='nl'){
+      if(cmd==='nl'||has('n'))out=out.map((x,i)=>String(i+1).padStart(6)+'\t'+x);
+    }else if(cmd==='head'||cmd==='tail'){
+      const n=Number(amount??10);
+      out=cmd==='head'?out.slice(0,n):amount?.startsWith('+')?out.slice(Math.max(0,n-1)):n?out.slice(-n):[];
+    }else if(cmd==='sort'){
+      const cmp=(a,b)=>a<b?-1:a>b?1:0;
+      out=out.slice().sort((a,b)=>(has('n')?((parseFloat(a)||0)-(parseFloat(b)||0)):0)||cmp(a,b));
+      if(has('u'))out=out.filter((v,i)=>!i||(has('n')?(parseFloat(v)||0)!==(parseFloat(out[i-1])||0):v!==out[i-1]));
+      if(has('r'))out.reverse();
+    }else if(cmd==='uniq'){
+      const groups=[];
+      for(const row of out){
+        const key=has('i')?row.toLowerCase():row;
+        if(groups.at(-1)?.key===key)groups.at(-1).count++;
+        else groups.push({key,row,count:1});
+      }
+      out=groups.filter(g=>(!has('d')||g.count>1)&&(!has('u')||g.count===1))
+        .map(g=>(has('c')?String(g.count).padStart(7)+' ':'')+g.row);
+    }else if(cmd==='tee'){
+      if(parameters.length!==1||!write(clean(parameters[0]),out,has('a')))return null;
+    }else if(cmd==='cut'){
+      if(!!field===!!chars||delim.length!==1)return null;
+      const range=(field||chars).match(/^([1-9]\d*)(-([1-9]\d*)?)?$/);
+      if(!range)return null;
+      const start=Number(range[1])-1,stop=range[2]?Number(range[3]||Infinity):start+1;
+      if(field&&has('s'))out=out.filter(x=>x.includes(delim));
+      out=out.map(x=>chars?x.slice(start,stop):x.includes(delim)?x.split(delim).slice(start,stop).join(delim):x);
+    }else if(cmd==='grep'||cmd==='fgrep'){
+      if(!pat||pat.length>64)return null;
+      const fold=s=>has('i')?s.toLowerCase():s;
+      const p=fold(pat);
+      let matches;
+      if(has('F')||cmd==='fgrep')matches=x=>has('x')?fold(x)===p:fold(x).includes(p);
+      else {
+        // No nested, repeated or user-defined patterns. Only literal text,
+        // anchors and single-character dots are needed by the generator.
+        if(!/^\^?[a-zA-Z0-9:. _-]+\$?$/.test(p))return null;
+        const rx=new RegExp(has('x')?'^'+p+'$':p);
+        matches=x=>rx.test(fold(x));
+      }
+      out=out.filter(x=>matches(x)!==has('v'));
+      if(has('c'))out=[String(out.length)];
+    }else if(cmd==='tr'){
+      if(parameters.length<1||parameters.length>2)return null;
+      const expand=s=>s.replace(/a-z|\[:lower:\]/g,'abcdefghijklmnopqrstuvwxyz').replace(/A-Z|\[:upper:\]/g,'ABCDEFGHIJKLMNOPQRSTUVWXYZ').replace('0-9','0123456789');
+      const x=expand(parameters[0]),y=expand(parameters[1]||'');
+      if(!x||(!y&&!has('s')&&!has('d')))return null;
+      out=out.map(line=>{
+        let result='';
+        for(const char of line){
+          const j=x.indexOf(char);
+          if(j>=0&&has('d'))continue;
+          const v=j>=0&&y?y[Math.min(j,y.length-1)]:char;
+          if(has('s')&&(y||x).includes(v)&&result.endsWith(v))continue;
+          result+=v;
+        }
+        return result;
+      });
+    }else if(cmd==='sed'){
+      const m=pat?.match(/^(\d+)(?:,(\d+))?p$/);
+      if(!has('n')||!m)return null;
+      out=out.slice(+m[1]-1,Number(m[2]||m[1]));
+    }else if(cmd==='wc'){
+      const cols=[];
+      if(!flags||has('l'))cols.push(out.length);
+      if(!flags||has('w'))cols.push(out.reduce((n,x)=>n+(x.match(/\S+/g)||[]).length,0));
+      if(!flags||has('c')||has('m'))cols.push(out.reduce((n,x)=>n+x.length+1,0));
+      if(!src&&paths.length)cols.push(rest[0]);
+      out=[cols.join(' ')];
+    }else return null;
+    if(dest){
+      if(!write(dest,out,append))return null;
+      out=[];
+    }
+  }
+  return {out,writes};
+}
+
+function accepted(text,q){
+  const key=normalized(text);
+  if(!key)return false;
+  if(q.mode){
+    const [cmd,spec,target,...extra]=JSON.parse(key);
+    return cmd==='chmod'&&target===q.mode.file&&!extra.length&&
+      modeResult(spec,parseInt(q.mode.from,8))===parseInt(q.mode.to,8);
+  }
+  if(q.answers.some(a=>normalized(a)===key))return true;
+  if(!q.stream)return false;
+  const result=runFilters(text,q.stream.input);
+  return result!==null&&JSON.stringify(result)===JSON.stringify(q.stream.expected);
 }
