@@ -232,3 +232,19 @@ for(const count of [8,12,16,24,...sizes]){
   }
 }
 console.log(PRACTICE_GROUPS.flat().length,'topics,',families.size,'command types and',index,'tests across sets passed rotation, replay and source spacing.');
+
+const comparison=generate(3,[],{style:'course',mix:['compare'],count:3,level:1});
+const copyQuestion=comparison.questions.find(q=>q.answers[0].startsWith('cp '));
+const [,original,dest]=copyQuestion.answers[0].split(' ');
+assert.ok(accepted('cat < '+original+' > '+dest,copyQuestion));
+assert.ok(accepted('cp -- ./'+original+' ./'+dest,copyQuestion));
+assert.ok(!accepted('cat '+original+' >> '+dest,copyQuestion));
+assert.ok(!accepted('cat '+original+' | tee '+dest,copyQuestion));
+assert.ok(!accepted('mv '+original+' '+dest,copyQuestion));
+assert.ok(match('sort -u in > out','cat in | sort --unique > out'));
+assert.ok(match('head -n 2 in','head --lines=2 in'));
+assert.ok(accepted('kill -s TERM %2',{answers:['kill %2']}));
+assert.ok(!accepted('kill -s KILL %2',{answers:['kill %2']}));
+
+assert.ok(accepted('cp /home/student/cs201/'+original+' ~/cs201/'+dest,copyQuestion));
+assert.ok(!accepted('cp /tmp/'+original+' ~/cs201/'+dest,copyQuestion));

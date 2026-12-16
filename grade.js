@@ -45,11 +45,51 @@ function lex(text){
   if(words.at(-1)===';')words.pop();
   return words;
 }
-function normalized(text){
-  let a=lex(text);
+// Normalize GNU option spellings only in option position. A grep pattern or
+// filename after -- is an operand even if it looks like an option.
+const longOptions={
+  ls:{all:'a','almost-all':'A',directory:'d'}, mkdir:{parents:'p'}, rm:{force:'f'},
+  ln:{symbolic:'s'}, cat:{number:'n'}, gzip:{decompress:'d'},
+  wc:{lines:'l',words:'w',bytes:'c',chars:'m'}, grep:{'ignore-case':'i','invert-match':'v',
+    count:'c','fixed-strings':'F','line-regexp':'x'}, sort:{reverse:'r',unique:'u','numeric-sort':'n'},
+  uniq:{count:'c'}, uname:{'kernel-name':'s',nodename:'n'}, id:{user:'u',groups:'G',name:'n'}
+};
+function optionsFor(tokens){
+  if(!tokens)return null;
+  const out=[];
+  let command='',options=false;
+  for(const token of tokens){
+    if(token==='|'){out.push(token);command='';continue}
+    if(!command){command=token;out.push(token);options=true;continue}
+    const flags=Object.hasOwn(longOptions,command)?longOptions[command]:{};
+    if(options&&token.startsWith('--')&&Object.hasOwn(flags,token.slice(2))){
+      out.push('-'+flags[token.slice(2)]);
+    }else if(options&&['head','tail'].includes(command)&&/^--lines=\d+$/.test(token)){
+      out.push('-n',token.slice(8));
+    }else out.push(token);
+    if(!token.startsWith('-')||token==='--')options=false;
+  }
+  // Remove an explicit end of options only before plain file operands.
+  const end=out.indexOf('--');
+  if(end>0&&out[end-1]!=='-n'&&/^(?:cp|mv|rm|rmdir|touch|mkdir|cat|chmod|chgrp|wc|ls|sort|diff|head|tail|ln|stat|file)$/.test(out[0])&&
+     out.slice(end+1).length&&out.slice(end+1).every(w=>/^[a-zA-Z0-9_./]+$/.test(w)))out.splice(end,1);
+  return out;
+}
+function normalized(text,quietCwd){
+  let a=optionsFor(lex(text));
   if(!a?.length)return null;
   const cmd=a[0];
   a=a.map((w,i)=>{
+    // Silent filesystem operations can address the same entry relative to
+    // the prompt, via the home directory, or via its absolute path.
+    if(quietCwd&&i&&(!(cmd==='chmod'||cmd==='chgrp')||i>=2)&&/^(cp|mv|rm|rmdir|mkdir|touch|chmod|chgrp|cd|cat)$/.test(cmd)){
+      for(const dir of [quietCwd,quietCwd.replace('~','/home/student')]){
+        if(w.startsWith(dir+'/')&&/^[A-Za-z0-9_.][A-Za-z0-9_.-]*$/.test(w.slice(dir.length+1))){
+          w=w.slice(dir.length+1);
+          break;
+        }
+      }
+    }
     if(i&&w.startsWith('./')&&w.length>2&&!w.startsWith('./-')&&
       /^(cd|cp|mv|cat|mkdir|rm|rmdir|touch|head|tail|wc|chmod|chgrp|ls|sort|uniq|diff|cut|tr)$/.test(cmd))return w.slice(2);
     if(w==='1>')return '>';
@@ -58,6 +98,8 @@ function normalized(text){
     if(/^\$\{[A-Za-z_]\w*\}$/.test(w))return '$'+w.slice(2,-1);
     return w
   });
+  if(cmd==='kill'&&a.length===4&&a[1]==='-s'&&['TERM','SIGTERM','15'].includes(a[2]))a.splice(1,2,'-TERM');
+  if(cmd==='kill'&&a.length===3&&['-TERM','-SIGTERM','-15'].includes(a[1]))a.splice(1,1);
   if(cmd==='chmod'&&/^0[0-7]{3}$/.test(a[1]))a[1]=a[1].slice(1);
   if(cmd==='cd'&&a.length===2)a[1]=a[1].replace(/(.)\/+$/,'$1');
   // Canonicalize short switches only on commands whose flags here take no arguments.
@@ -103,7 +145,7 @@ function modeResult(spec,before){
 // Model a small set of line-oriented filters. All file contents live in memory.
 // Unsupported syntax falls back to answer comparison, never to a real shell.
 function runFilters(source,files){
-  const tokens=lex(source);
+  const tokens=optionsFor(lex(source));
   if(!tokens?.length||tokens.length>100||source.length>450)return null;
   const steps=[[]],writes=Object.create(null);
   const clean=w=>w.replace(/^\.\//,'').replace(/\\(.)/g,'$1');
@@ -257,15 +299,45 @@ function runFilters(source,files){
 }
 
 function accepted(text,q){
-  const key=normalized(text);
+  const key=normalized(text,q.quietCwd);
   if(!key)return false;
   if(q.mode){
     const [cmd,spec,target,...extra]=JSON.parse(key);
     return cmd==='chmod'&&target===q.mode.file&&!extra.length&&
       modeResult(spec,parseInt(q.mode.from,8))===parseInt(q.mode.to,8);
   }
-  if(q.answers.some(a=>normalized(a)===key))return true;
+  if(q.answers.some(a=>normalized(a,q.quietCwd)===key))return true;
   if(!q.stream)return false;
   const result=runFilters(text,q.stream.input);
   return result!==null&&JSON.stringify(result)===JSON.stringify(q.stream.expected);
+}
+
+// Prefer a clue about the attempt, then a recognizable piece of evidence.
+function clueFor(text,q){
+  const words=lex(text);
+  if(!words)return 'Check for an unclosed quote or a trailing backslash.';
+  const key=q.answers[0], [command]=lex(key);
+  if(q.mode)return 'Compare the permission triplets before and after. Which owner, group or other bits changed?';
+  if(command==='stat')return 'Look for the inode and the separate access, modification and change times.';
+  if(command==='file')return 'Look at the short description after the filename. What does it tell you about the file’s type?';
+  if(command==='diff')return 'A line marked < belongs to the first file. A line marked > belongs to the second.';
+  if(command==='sleep'&&key.endsWith(' &'))return 'The prompt returns immediately with a job number. The later job listing gives its duration.';
+  if(command==='kill')return 'Match the terminated command to its earlier job number in brackets or its process ID.';
+  if(command==='touch')return q.why.includes('timestamp')?'Compare the timestamps in the two listings. Which file kept its size but changed time?':'Look for a new file with a size of zero.';
+  if(command==='source')return 'Read the commands inside the local file in order. What would running them print?';
+  if(command==='jobs'||command==='ps')return command==='jobs'?'The numbers in brackets identify jobs belonging to this shell.':'The PID column identifies individual processes.';
+  if(command==='cp'&&words.includes('>>'))return 'Check whether the destination already contains lines. Its final contents must match the source exactly.';
+  if(command==='cp')return 'Compare the two filenames after this blank. Both must survive with the contents shown.';
+  if(command==='mv')return 'Compare the names before and after. Which entry disappeared, and where did it go?';
+  if(q.stream){
+    const expected=q.stream.expected,got=runFilters(text,q.stream.input);
+    if(got&&JSON.stringify(got.out)===JSON.stringify(expected.out))
+      return 'The terminal output matches. Check which file your command leaves behind and what it contains.';
+    if(words.includes('>')&&key.includes('>>'))return 'The earlier lines still appear in the file. Keep them when adding the new lines.';
+    if(command==='wc')return expected.out[0]?.trim().includes(' ')?'Check which counts appear and whether a filename follows them.':'There is only one number. Check what it counts and why the filename is absent.';
+  }
+  if(/^[A-Za-z_]\w*=/.test(command))return 'Look at the later variable expansion. Keep its full value together and check the spacing around =.';
+  const first=q.why?.match(/^.*?[.!?](?=\s|$)/)?.[0];
+  if(first&&first.length<150&&!first.includes(key)&&!first.toLowerCase().split(/[^a-z]+/).includes(command.toLowerCase()))return first;
+  return 'Compare the output and prompt immediately before and after this blank. What changed?';
 }

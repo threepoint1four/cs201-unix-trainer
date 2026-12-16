@@ -34,6 +34,10 @@ const {resolve}=require('node:path');
     await input(2).fill(reviewKeys[2].replace('stat ','file '));
     await input(3).fill(reviewKeys[3].replace(' &',''));
     await click('check');await assertPage('marks[2]==="no"&&marks[3]==="no"');
+    await visible('#clue2');assert.match(await page.locator('#clue2').innerText(),/inode/);
+    assert.equal(await page.locator('#line2 code').isVisible(),false);
+    await input(2).fill(reviewKeys[2]);await click('check');
+    await assertPage('marks[2]==="yes"&&!document.querySelector("#clue2")');
     await click('show');await visible('#line2 code');await click('show');
     for(let i=0;i<11;i++){
       await click('new');

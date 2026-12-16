@@ -8,7 +8,7 @@
 - **Enter** moves to the next blank. **Shift+Enter** goes back. **⌘ Enter** or **Ctrl+Enter** checks entered answers. Enter on the final blank also checks them.
 - **Ctrl+A** on Mac moves to the start of a command. **Ctrl+E** moves to the end. **Ctrl+U** and **Ctrl+K** cut to the start and end, respectively. **Ctrl+Y** pastes the last such cut. This buffer stays in the tab.
 - **Expand terminal** in the title bar gives the transcript more space. Double-clicking the title bar also toggles this view. Press **Escape** to restore it.
-- **Check answers** compares individual blanks against the evidence. **Compare answer** opens one explanation after an unmatched answer. **Show answers** reveals all worked solutions without replacing your entries.
+- **Check answers** compares individual blanks against the evidence. A missed blank shows a short clue so you can retry. **Compare answer** reveals a worked solution and explanation. **Show answers** reveals all worked solutions without replacing your entries.
 - **Command guide** searches commands, examples, shortcuts, and operators. Escape closes it.
 
 ## Content

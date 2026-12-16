@@ -51,8 +51,15 @@ function courseTranscript(seed,previous,{count,level,classic=false,mix}){
   }
   function ask(answers,output,why,options={}){
     if(!Array.isArray(answers))answers=[answers];
+    // A plain-data copy may be graded by its visible output and exact file
+    // writes only when the exercise already allows redirection for this copy.
+    if(answers[0].startsWith('cp ')){
+      const equivalent=answers.find(a=>a.startsWith('cat ')&&a.includes(' > '));
+      const expected=equivalent&&runFilters(equivalent,files);
+      if(expected)options.stream={input:{...files},expected};
+    }
     lines.push({stage,cwd,index:questions.length,output});
-    questions.push({stage,answers,why,...options});
+    questions.push({stage,answers,why,quietCwd:output.length===0?cwd:null,...options});
   }
   function stream(command,why,alternatives=[]){
     const expected=runFilters(command,files);

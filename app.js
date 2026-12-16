@@ -38,7 +38,8 @@ function displayTest(){
   sheet=generate(saved.seed,saved.prior,saved.settings);
   batch.recent=remember(batch.recent||[],sheet);
   answers=saved?.answers||sheet.questions.map(()=>'');
-  marks=saved?.marks||sheet.questions.map(()=>'');
+  marks=sheet.questions.map((q,i)=>saved?.marks?.[i]&&answers[i]?.trim()
+    ?(accepted(answers[i],q)?'yes':'no'):'');
   revealed=saved?.revealed||false;
   const count=sheet.questions.length,total=batch.items.length;
   const blanks=count===1?'1 blank':count+' blanks';
@@ -140,10 +141,12 @@ function refresh(){
     const input=row.querySelector('textarea');
     input.setAttribute('aria-invalid',result==='no'?'true':'false');
     const box=row.querySelector('.reason');
+    if(result==='no'&&!revealed)input.setAttribute('aria-describedby','clue'+i);
+    else input.removeAttribute('aria-describedby');
     if(revealed){
       box.innerHTML='<code>'+escapeHTML(q.answers[0])+'</code><div>'+escapeHTML(q.why)+'</div>';
     }else if(result==='no'){
-      box.innerHTML='<details><summary>Compare answer</summary><code>'+escapeHTML(q.answers[0])+'</code><div>'+escapeHTML(q.why)+'</div><small>Other valid shell commands may work too.</small></details>';
+      box.innerHTML='<div class="clue" id="clue'+i+'">Clue · '+escapeHTML(clueFor(answers[i],q))+'</div><details><summary>Compare answer</summary><code>'+escapeHTML(q.answers[0])+'</code><div>'+escapeHTML(q.why)+'</div><small>Other valid shell commands may work too.</small></details>';
     }else box.replaceChildren();
     if(result)tried++;
     if(result==='yes')right++;
