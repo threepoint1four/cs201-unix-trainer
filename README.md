@@ -1,6 +1,6 @@
 # Unix practice
 
-Open **index.html** to practice offline. You start with one Bash transcript and 12 missing commands. Type on the underlines after the dollar prompts. Use later evidence to infer earlier changes. Each blank represents one command or pipeline, and each test starts in a fresh simulated session.
+[Open Unix practice](https://threepoint1four.github.io/cs201-unix-trainer/) or open **index.html** to practice offline. You start with one Bash transcript and 12 missing commands. Type a command on each underline after a dollar prompt. Use later output to infer earlier changes. Each test starts in a fresh simulated session.
 
 - Click **12 blanks** beside **New test** to choose the size. Pick 8, 12, or 16, or enter a custom number. You can generate 1–50 tests at a time with 1–24 blanks each.
 - In a set, use the arrows or the test menu in the terminal title bar to switch tests. Your entries, checks, and revealed answers stay with their test. The browser saves the active set locally when storage is available.
@@ -28,3 +28,9 @@ Assume Bash with GNU utilities, C ordering, newline-terminated text, simulated m
 No dependencies are needed to use the trainer. With Node installed, run `node test.cjs` to exercise 2,400 current tests, 5,400 older sessions, the difficulty distribution, and the grader. Use `node bundle.cjs` to produce a self-contained ZooShell.html. The optional `node tests/browser.cjs` smoke test uses Playwright and Chrome. It accepts an alternate HTML file path as its first argument.
 
 The current exercises live in transcript.js. The generator.js entry point also replays older saved sessions. The file practice.js draws difficulty levels, chooses blanks, and assembles sets. The grader in grade.js implements a restricted in-memory filter model. The searchable reference is in guide.js. Keyboard controls, session state, rendering and feedback are in app.js.
+
+## GitHub Pages
+
+Each push to `main` runs `node test.cjs` before publishing. The [Pages workflow](.github/workflows/pages.yml) bundles the app into a single public `index.html`. You can also run **Publish Unix practice** manually on `main` from the Actions tab.
+
+The browser saves answers locally. The hosted trainer and the offline copy keep separate sessions.
