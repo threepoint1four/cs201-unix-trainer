@@ -4,6 +4,8 @@ function generate(seed, previous = [], settings=null) {
   // Sessions predating adjustable sizes are replayed with the old draw order.
   const {count,level}=settings||{};
   if(settings&&(!Number.isInteger(count)||count<1||count>MAX_BLANKS||!Number.isInteger(level)||!LEVELS[level]))throw RangeError('Invalid practice settings');
+  if(settings?.style==='course')return courseTranscript(seed,previous,settings);
+  // Keep the old questions aligned with answers already stored in the browser.
   let stage=0;
   let n = seed >>> 0;
   function rand(max) {

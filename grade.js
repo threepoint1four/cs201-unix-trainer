@@ -239,6 +239,12 @@ function runFilters(source,files){
       if(!flags||has('l'))cols.push(out.length);
       if(!flags||has('w'))cols.push(out.reduce((n,x)=>n+(x.match(/\S+/g)||[]).length,0));
       if(!flags||has('c')||has('m'))cols.push(out.reduce((n,x)=>n+x.length+1,0));
+      // GNU wc aligns all three columns to the width of the byte count
+      // for a regular file. Keep the one-count form unpadded.
+      if(!flags&&!src&&paths.length){
+        const width=String(cols.at(-1)).length;
+        for(let i=0;i<cols.length;i++)cols[i]=String(cols[i]).padStart(width);
+      }
       if(!src&&paths.length)cols.push(rest[0]);
       out=[cols.join(' ')];
     }else return null;

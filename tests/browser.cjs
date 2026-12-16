@@ -18,6 +18,28 @@ const {resolve}=require('node:path');
     const input=i=>page.locator('[data-i="'+i+'"]');
     const visible=async selector=>assert.ok(await page.locator(selector).isVisible());
     await assertPage('sheet.questions.length===12&&batch.items.length===1');
+    await assertPage('sheet.course&&sheet.plan.join()==="inspect,jobs,copies,shell"');
+    await assertPage('document.querySelector("#intro").textContent.includes("without echo")');
+    const reviewKeys=await page.evaluate('sheet.questions.map(q=>q.answers[0])');
+    for(let i=0;i<reviewKeys.length;i++)await input(i).fill(reviewKeys[i]);
+    await click('check');await assertPage('marks.every(m=>m==="yes")');
+    await page.reload();await assertPage('sheet.course&&marks.every(m=>m==="yes")');
+    await input(2).fill(reviewKeys[2].replace('stat ','file '));
+    await input(3).fill(reviewKeys[3].replace(' &',''));
+    await click('check');await assertPage('marks[2]==="no"&&marks[3]==="no"');
+    await click('show');await visible('#line2 code');await click('show');
+    // Refresh an older untouched batch while retaining its dimensions.
+    await page.evaluate(`localStorage.setItem(storage,JSON.stringify({
+      items:Array.from({length:8},(_,i)=>({seed:i,prior:[],settings:{level:2,count:16}})),pos:0,deck:[]
+    }))`);
+    await page.reload();
+    await assertPage('sheet.course&&sheet.questions.length===16&&batch.items.length===8');
+    // Preserve a partially answered older set with its original grading key.
+    await page.evaluate('start({seed:1,prior:[],settings:{level:2,count:16}})');
+    await input(1).fill('saved work');
+    await page.reload();await assertPage('!sheet.course&&answers[1]==="saved work"');
+    await click('new');await assertPage('sheet.course&&sheet.questions.length===16');
+    await click('undo');await assertPage('!sheet.course&&answers[1]==="saved work"');
     await page.evaluate('start({seed:0,prior:[]})');
     await assertPage('document.querySelector("#screen").innerText.includes(\'echo "$SRC"\')');
     await assertPage('!document.querySelector("#screen").innerText.includes("undefined")');

@@ -1,7 +1,7 @@
 const fs=require('node:fs');
 const vm=require('node:vm');
 const assert=require('node:assert/strict');
-const src=['guide','grade','practice','generator'].map(n=>fs.readFileSync(__dirname+'/'+n+'.js','utf8')).join('\n');
+const src=['guide','grade','practice','transcript','generator'].map(n=>fs.readFileSync(__dirname+'/'+n+'.js','utf8')).join('\n');
 const {generate,accepted,runFilters,GUIDE,drawLevels,complexity,newSet}=vm.runInNewContext(
   src+'\n({generate,accepted,runFilters,GUIDE,drawLevels,complexity,newSet})',{crypto:require('node:crypto').webcrypto});
 const plans=new Set(),lengths=new Set(),commands=new Set();
@@ -119,3 +119,63 @@ assert.deepEqual(distribution,[2,7,8,3]);
 for(const bad of [0,1.5,25,NaN])assert.throws(()=>generate(1,[],{count:bad,level:0}));
 for(const bad of [0,1.5,51,NaN])assert.throws(()=>newSet(12,bad));
 console.log('2400 adjustable tests,',adjustable,'blanks, all sizes, difficulty mix and single-test draws passed.');
+
+// The current course generator has a deliberately lower ceiling. Each blank
+// can be solved with a single short command like the sample final.
+const forms=new Set(),topics=new Set();
+const needsRedirection=[0,0,0,0],totals=[0,0,0,0];
+last=[];
+for(let i=0;i<2400;i++){
+  const count=1+i%24,level=Math.floor(i/24)%4,settings={style:'course',count,level};
+  const s=generate(i,last,settings);
+  assert.equal(s.questions.length,count);
+  assert.equal(s.plan.length,Math.ceil(count/3));
+  assert.ok(s.plan.every((topic,j)=>topic!==last[j]));
+  assert.equal(new Set(s.plan).size,s.plan.length);
+  assert.equal(JSON.stringify(generate(i,last,settings)),JSON.stringify(s));
+  for(const t of s.plan)topics.add(t);
+  if(count===12)forms.add(s.plan.join());
+  let next=0;
+  for(const line of s.lines){
+    assert.ok(line.cwd.startsWith('~/cs201'));
+    assert.ok(line.output.every(value=>typeof value==='string'&&!value.includes('undefined')));
+    if(line.command)continue;
+    assert.equal(line.index,next++);
+    const q=s.questions[line.index];
+    assert.equal(q.stage,line.stage);
+    assert.ok(q.why.length>12);
+    const key=q.answers[0];
+    assert.doesNotMatch(key,/^echo\b|[|;`]|\$\(|2>|&&/);
+    assert.ok(key.length<=40,key);
+    assert.ok(!accepted('echo student',q));
+    assert.ok(!accepted(key+' ; extra',q));
+    for(const ans of q.answers)assert.ok(accepted(ans,q),ans);
+    totals[level]++;
+    if(/[<>]/.test(key))needsRedirection[level]++;
+  }
+  assert.equal(next,count);
+  last=s.plan;
+}
+assert.ok(forms.size>48);
+assert.equal(topics.size,12);
+assert.ok(needsRedirection[0]+needsRedirection[1]<needsRedirection[2]+needsRedirection[3]);
+for(const level of [0,1,2,3]){
+  const example=generate(401,[],{count:12,level,classic:true,style:'course'});
+  const q=example.questions;
+  assert.equal(q.map(x=>x.answers[0].split(/[ =]/)[0]).join(' ').replace(/[A-Z]{5,7}/,'VAR'),
+    'cat wc stat sleep jobs kill cp touch which source VAR alias');
+  const file=q[0].answers[0].split(' ')[1];
+  const output=i=>example.lines.find(line=>line.index===i).output;
+  const bytes=output(0).join('\n').length+1;
+  assert.equal(output(1)[0],' 3  3 '+bytes+' '+file);
+  assert.ok(output(2)[1].includes('Size: '+bytes+' '));
+  assert.ok(!accepted('file '+file,q[2]));
+  assert.ok(!accepted(q[3].answers[0].replace(/ &$/,''),q[3]));
+  assert.ok(accepted('kill '+output(3)[0].split(' ')[1],q[5]));
+  assert.ok(!accepted('kill 1',q[5]));
+  assert.ok(accepted('. ./'+file,q[9]));
+  assert.ok(accepted(q[10].answers[0].replaceAll("'",'"'),q[10]));
+  assert.ok(!accepted(q[10].answers[0].replaceAll("'",''),q[10]));
+  assert.ok(accepted(q[11].answers[0].replaceAll("'",''),q[11]));
+}
+console.log('2400 course transcripts,',totals.reduce((a,b)=>a+b),'short answers,',forms.size,'12-blank plans and past-final checks passed.');

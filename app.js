@@ -47,8 +47,9 @@ function displayTest(){
   $('#testIndex').value=batch.pos;
   $('#prevTest').disabled=batch.pos===0;
   $('#nextTest').disabled=batch.pos===total-1;
-  const level=LEVELS[sheet.level];
-  $('#intro').textContent='# '+(level?level+' · ':'')+'Fill in '+(count===1?'the missing command.':count+' missing commands.');
+  const level=sheet.course?LEVELS[sheet.level]:'Saved test';
+  const task=count===1?'the missing command':count+' missing commands';
+  $('#intro').textContent='# '+level+' · Fill in '+task+(sheet.course?' without echo.':'.');
   terminal.innerHTML=sheet.lines.map(line=>{
     const i=line.index;
     const blank=i!==undefined;
@@ -307,7 +308,15 @@ for(const dialog of [guide,options])dialog.addEventListener('click',event=>{
 });
 let current;
 try{current=JSON.parse(localStorage.getItem(storage))}catch{}
-try{start(current)}catch{start()}
+try{
+  // Only refresh untouched sets from older builds. A saved answer always
+  // reopens beside the transcript it was written for.
+  const old=current?.items||(current?[current]:[]);
+  if(old.length&&!old[0].settings?.style&&!old.some(t=>t.answers?.some(a=>a.trim()))){
+    current=newSet(old[0].settings?.count||12,old.length);
+  }
+  start(current);
+}catch{start()}
 guide.addEventListener('keydown',event=>{
   if(event.key==='Escape'){event.preventDefault();guide.close()}
 });

@@ -1,6 +1,6 @@
 // Small sets are stratified so the mix is apparent without dozens of rolls.
 // A queue carries the remaining draw across single-transcript requests.
-const LEVELS=['Warm-up','Medium','Medium-hard','Hard'];
+const LEVELS=['Warm-up','Core','Medium','Medium+'];
 const WEIGHTS=[.10,.35,.40,.15];
 const MAX_BLANKS=24, MAX_TESTS=50;
 function drawLevels(length,last,random=Math.random){
@@ -35,7 +35,8 @@ function newSet(count,length,prior=[],last,remaining=[]){
   const levels=length===1?[deck.shift()]:drawLevels(length,last);
   const used=new Set();
   const items=levels.map(level=>{
-    const settings={level,count};
+    const classic=count===12&&typeof prior[0]!=='string';
+    const settings={level,count,classic,style:'course'};
     const startingSeed=crypto.getRandomValues(new Uint32Array(1))[0];
     let candidate;
     for(let i=0;i<12;i++){
