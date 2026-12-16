@@ -1,6 +1,10 @@
 // One seed determines every piece of evidence. Each stage consumes the file
 // produced in the previous stage. No part of this code invokes a real shell.
-function generate(seed, previous = []) {
+function generate(seed, previous = [], settings=null) {
+  // Sessions predating adjustable sizes are replayed with the old draw order.
+  const {count,level}=settings||{};
+  if(settings&&(!Number.isInteger(count)||count<1||count>MAX_BLANKS||!Number.isInteger(level)||!LEVELS[level]))throw RangeError('Invalid practice settings');
+  let stage=0;
   let n = seed >>> 0;
   function rand(max) {
     n=(n+0x6d2b79f5)>>>0;
@@ -19,17 +23,35 @@ function generate(seed, previous = []) {
   }
   const plan=[7,6,8].map((len,i)=>pick(Array.from({length:len},(_,j)=>j).filter(j=>j!==previous[i])));
   const extra=[!!rand(2),!!rand(2),!!rand(2)];
+  if(settings){
+    // Weight the topics as well as the blanks. In harder sessions the shell,
+    // job state, relative paths and mixed streams appear more often.
+    const topics=[
+      [[0,2,6],[0,2,4,5],[0,1,8,9,10]],
+      [[0,1,2,3,5,6],[0,1,2,3,4,5],[0,1,3,5,8,9,10]],
+      [[0,1,2,3,5,6],[0,1,2,3,4,5],[0,1,3,5,8,9,10]],
+      [[1,3,5,6],[0,1,2,3,4,5],[0,1,3,4,5,8,9]]
+    ][level];
+    topics.forEach((pool,i)=>{
+      // Avoid reusing a copy/append/diff puzzle elsewhere in the same test.
+      const usedAppend=plan[0]===0||(i===2&&plan[1]===2);
+      const appendTopic=[0,2,5][i];
+      plan[i]=pick(pool.filter(x=>x!==previous[i]&&(i===0||!usedAppend||x!==appendTopic)));
+    });
+  }
+  const sections=settings?Math.ceil(count/4):3;
+  const stages=sections===1?[level===0?0:1]:sections===2?(rand(2)?[0,1]:[1,2]):[0,1,2];
   const session={seed,plan,lines:[],files:{},questions:[],cwd:'~/cs201'};
   const files=session.files;
   function show(command,...output){
-    session.lines.push({cwd:session.cwd,command,output});
+    session.lines.push({stage,cwd:session.cwd,command,output});
   }
   function ask(answers,why,output=[],options={}){
     if(!Array.isArray(answers))answers=[answers];
     const index=session.questions.length;
-    const q={answers,why,...options};
+    const q={answers,why,stage,...options};
     session.questions.push(q);
-    session.lines.push({cwd:session.cwd,index,output});
+    session.lines.push({stage,cwd:session.cwd,index,output});
   }
   // Stream questions are also graded against actual output and writes.
   function flow(answers,why){
@@ -48,7 +70,7 @@ function generate(seed, previous = []) {
   const change=(file,from,to,mode,why)=>{
     ask([`chmod ${mode} ${file}`,`chmod ${to} ${file}`],why,[],{mode:{file,from,to}});
   };
-  const [raw,original,other,mid,result,archive]=shuffle(['batch','roster','entries','queue','index','samples','names','items','records','list','input','log']);
+  let [raw,original,other,mid,result,archive]=shuffle(['batch','roster','entries','queue','index','samples','names','items','records','list','input','log']);
   const [dir,sub]=shuffle(['lab','work','stage','drafts','section','review','project']);
   const [variable,key]=shuffle(['SRC','SET','DATA','FILE','ITEMS','LIST']);
   const group=pick(['editors','staff','graders','partners']);
@@ -63,12 +85,13 @@ function generate(seed, previous = []) {
   const prefix=a[0];
   const words=shuffle([a,b,c,d,e,a,d,a,...(rand(2)?[b]:[])]);
   words.splice(words.indexOf(d),0,d);
-  const data=words.map((w,i)=>{
+  const payload=words.map((w,i)=>{
     if(plan[1]===3)return i%2?w.toUpperCase():w;
     if(plan[1]===4)return (i%3?'IN':'OUT')+':'+w;
-    if(plan[1]===5)return w+':'+(i%2?'B':'A');
+    if(plan[1]===5&&!settings)return w+':'+(i%2?'B':'A');
     return w;
   });
+  const data=payload;
   const visible=data.join('\n');
   const checkpoint=()=>show(`cat ${raw}`,visible);
   const reverse=!!rand(2);
@@ -239,6 +262,13 @@ function generate(seed, previous = []) {
       break;
     }
   }
+  stage=1;
+  if(!stages.includes(0)){
+    session.cwd='~/cs201';
+    for(const file of Object.keys(files))delete files[file];
+    files[raw]=data;
+    checkpoint();
+  }
   // Each branch produces a result that the last stage must consume.
   // The result name appears downstream, sometimes several prompts after it was created.
   const temp=mid+'.all';
@@ -254,7 +284,114 @@ function generate(seed, previous = []) {
       show('cat '+filename,files[filename].join('\n'));
     }
   };
-  switch(plan[1]){
+  // Classroom-style reports. The changing evidence matters more than syntax:
+  // harder draws hide the step that explains the next two or three outputs.
+  if(settings){
+    const fileInfo=file=>ask('file '+file,
+      'The filename followed by a colon and a description of the contents is the format of file.',
+      [file+': ASCII text']);
+    const countRows=file=>flow(`wc -l ${file}`,
+      'A single number followed by a filename identifies a line count with a file operand.');
+    const compare=(file1,file2)=>{
+      show(`diff ${file1} ${file2}`);
+      status(0);
+    };
+    const save=(input,output,why)=>{
+      const split=level>=2&&reverse&&!input.includes('|');
+      if(split){
+        flow(`${input} | tee ${output}`,why+' The same rows appear on screen and in the later file.');
+        show(`wc -l ${output}`,lineCount(output));
+      }else{
+        flow(`${input} > ${output}`,why+' The next prompt appears immediately because the output went to a file.');
+        show('cat '+output,files[output].join('\n'));
+      }
+    };
+    switch(plan[1]){
+      case 0:{
+        // Inspect, take an end of the input, then move its boundary.
+        const limit=k+2;
+        const part=reverse?'tail':'head';
+        const opposite=reverse?'head':'tail';
+        fileInfo(raw);
+        save(`${part} -n ${limit} ${raw}`,mid,'Count the displayed lines and match their order to the beginning or end of the source.');
+        if(level>=2)flow(`nl ${raw} | ${part} -n ${limit}`,
+          'Look at the numbers. Numbering before the selection preserves the original row positions.');
+        else countRows(mid);
+        const selected=level===3?`${part} -n ${limit-1} ${mid} | ${opposite} -n ${k}`:`${opposite} -n ${k} ${mid}`;
+        save(selected,result,level===3?'The outside rows both disappear. First trim one edge and then take the wanted rows from the other end.':'Take the other end of the shorter file. The same count on the original file would select different lines.');
+        if(extra[1])flow(`wc -l < ${result}`,'Reading the file on standard input suppresses the filename next to the count.');
+        break;
+      }
+      case 1:{
+        const pattern=level<2?'^'+prefix:'^'+prefix+'..$';
+        const why=level<2?`Select lines beginning with ${prefix}. Keep the original order and all repeats.`:
+          `Match three letters starting with ${prefix}. The longer word ${c} shares the prefix, so anchor both ends.`;
+        if(level>=2)flow(`grep '${pattern}' ${raw} | wc -l`,why+' Count the matching lines without a filename.');
+        else fileInfo(raw);
+        save(`grep '${pattern}' ${raw}`,mid,why);
+        flow(`${take} ${mid}`,'Work from the selected rows. The earlier filter changes which words are at the ends.');
+        save(level===3?`sort ${mid} | uniq -c`:`sort -u ${mid}`,result,
+          level===3?'Bring repeated matches together before counting them.':'Keep one copy of each selected word in sorted order.');
+        if(extra[1])flow(`grep -v '${pattern}' ${raw}`,'The rejected lines return in their original order. Invert the earlier test.');
+        break;
+      }
+      case 2:{
+        const m=3+rand(3);
+        const useFirst=reverse||level===0;
+        const command=useFirst?`head -n ${m} ${raw}`:`tail -n ${m} ${raw}`;
+        const marker=pick(['done','end','stop']);
+        save(command,mid,'Compare the boundaries of these rows with the input. Their order stays unchanged.');
+        ask([`cp ${mid} ${result}`,`cat ${mid} > ${result}`,`cp -p ${mid} ${result}`,command+' > '+result],
+          'The silent comparison means the new report is initially identical to the short file. Both names must survive.');
+        files[result]=files[mid].slice();
+        show(`diff ${mid} ${result}`);
+        ask(`echo ${marker} >> ${result}`,
+          'The later difference shows the old rows are still present and only one footer was added. Use append.');
+        files[result].push(marker);
+        if(level>=2)answerDiff(result,mid,[`${m+1}d${m}`,'< '+marker],
+          'A < marker puts the extra line on the left. Removing it from the longer file gives the shorter one.');
+        else answerDiff(mid,result,[`${m}a${m+1}`,'> '+marker],
+          'The > marker puts the extra line in the second file. The addition comes after the original final row.');
+        if(extra[1])status(1);
+        break;
+      }
+      case 3:{
+        // Use a letter whose two case variants are both present.
+        const letter=d[0];
+        const match=`grep -i '^${letter}' ${raw}`;
+        flow(`grep '^${letter}' ${raw}`,'The lowercase spelling matches. The uppercase spelling is missing.');
+        save(match,mid,'Both cases now appear, but the spelling on each row is unchanged. Ignore case during the search.');
+        if(level>=2)flow(`${match} | wc -l`,'Count all case variants of the matching lines, including duplicates.');
+        else countRows(mid);
+        save(`tr A-Z a-z < ${mid}`,result,'The same rows now have a uniform case. Translate capitals using standard input.');
+        if(extra[1])flow(`sort ${result} | uniq -c`,'Group the normalized rows before counting. Case no longer separates them.');
+        break;
+      }
+      case 4:{
+        const tag=reverse?'OUT':'IN';
+        if(level>=2)flow(`grep '^${tag}:' ${raw} | head -n 2`,
+          'Find the first two matching records, even when the first two source lines do not both match.');
+        else fileInfo(raw);
+        save(`grep '^${tag}:' ${raw}`,mid,`Keep every ${tag} record in source order, including the labels.`);
+        flow(`grep -v '^${tag}:' ${raw}`,'These are the lines excluded from the earlier file. Invert the match or look for the other label.');
+        save(level===3?`cut -d: -f2 ${mid} | sort`:`cut -d: -f2 ${mid}`,result,
+          'Use the colon as a field separator. The names are in the second field.'+(level===3?' The names also appear in sorted order.':''));
+        if(extra[1])countRows(result);
+        break;
+      }
+      case 5:{
+        const order=reverse?'sort -r':'sort';
+        save(`${order} ${raw}`,mid,'The same lines appear in '+(reverse?'reverse ':'')+'alphabetical order. Keep the duplicates.');
+        flow(`uniq ${mid}`,'Equal rows are now adjacent. Collapse each run to one line.');
+        if(level>=2)save(`uniq -c ${mid}`,result,'Each number is the length of a run in the sorted file. The label is preserved.');
+        else save(`${take} ${mid}`,result,'Take the requested end of the sorted rows, keeping any repeats.');
+        if(level===3)flow(`sort -nr ${result} | head -n 2`,'Use the counts as numbers and select the two highest, breaking ties in reverse lexical order.');
+        else countRows(result);
+        if(extra[1])flow(`wc -c < ${result}`,'The byte count includes spaces and one newline per row. Standard input omits the name.');
+        break;
+      }
+    }
+  }else switch(plan[1]){
     case 0:{
       flow(`sort ${raw} | uniq -c | sort -nr | tee ${mid}`,
         'Separate occurrences must count together, so group identical lines before counting. The high counts appear first and the next command reads the same tally from disk.');
@@ -279,7 +416,7 @@ function generate(seed, previous = []) {
     }
     case 2:{
       const start=2+rand(2);
-      const last=data.length-1-rand(2);
+      const last=payload.length-1-rand(2);
       materialize(`head -n ${last} ${raw} | tail -n ${last-start+1}`,mid,
         `These are rows ${start} through ${last}, inclusive. The first filter stops at the last wanted row. The second keeps ${last-start+1} of them.`);
       flow(`nl ${raw} | tail -n ${k}`,'The labels are the original line numbers. Numbering after slicing would restart at one.');
@@ -317,9 +454,135 @@ function generate(seed, previous = []) {
       break;
     }
   }
-  if(extra[1]){
+  if(!settings&&extra[1]){
     flow(`wc -c < ${result}`,`There are ${bytes(files[result])} bytes in ${result}, including padding and a newline per row. Standard input suppresses the filename.`);
   }
+  // Longer sessions pass the current report through additional linked tasks.
+  // Do not duplicate the ending's main operation or add disconnected puzzles.
+  const endingTopic={0:'access',3:'shell',4:'streams',5:'revision',10:'shell'}[plan[2]];
+  const bridges=shuffle(['revision','repeats','access','streams','shell']
+    .filter(kind=>kind!==endingTopic&&(kind!=='streams'||level>=2)));
+  for(let step=0;step<sections-3;step++){
+    stage=step+3;
+    stages.push(stage);
+    const source=result;
+    const rows=files[source];
+    const length=rows.length;
+    const count=String(length);
+    const name=pick(['sheet','view','report','summary'])+(step+1);
+    // Keep the final choice available if it would otherwise repeat its slot.
+    const slot=bridges.findIndex((kind,i)=>kind!==previous[stage]&&
+      !(bridges.length===2&&step+1<sections-3&&bridges[1-i]===previous[stage+1]));
+    const [kind]=bridges.splice(slot,1);
+    plan.push(kind);
+    const fromEnd=!!rand(2);
+    switch(kind){
+      case 'revision':{
+        const tag=pick(['DONE','CLOSED','END']);
+        const draft=name+'.tmp';
+        ask([`cp ${source} ${draft}`,`cat ${source} > ${draft}`,`cp -p ${source} ${draft}`],
+          'The new draft starts with every line of the previous report. The original still exists for the later comparison.');
+        files[draft]=rows.slice();
+        show(`wc -l ${draft}`,lineCount(draft));
+        ask(`echo ${tag} >> ${draft}`,`Only the footer changes. Append ${tag} without removing the first ${count} lines.`);
+        files[draft].push(tag);
+        show(`diff ${source} ${draft}`,`${count}a${length+1}`,'> '+tag);
+        flow(`head -n ${count} ${draft} > ${name}`,
+          'The comparison below shows the footer missing again. Keep every earlier line in a new file.');
+        session.questions.at(-1).answers.push(`cp ${source} ${name}`);
+        show(`diff ${name} ${source}`);
+        answerDiff(draft,name,[`${length+1}d${count}`,'< '+tag],
+          'The deletion brings the longer draft back to the shorter report. A < line belongs to the first operand.');
+        session.questions.at(-1).answers.push(`diff ${draft} ${source}`);
+        break;
+      }
+      case 'repeats':{
+        const pair=name+'.pair';
+        const slice=fromEnd?'tail':'head';
+        const num=Math.min(length-1,1+rand(2))||1;
+        flow(`cat ${source} ${source} > ${pair}`,
+          'The first and second halves are identical copies of the report. Give both input names to the same command.');
+        show(`cat ${pair}`,...files[pair]);
+        flow(`sort ${pair} | uniq -c`,'Every original row now occurs twice. Group matches before counting them.');
+        flow(`${slice} -n ${num} ${pair} >> ${pair}.extra`,
+          `The extra file holds the ${fromEnd?'last':'first'} ${num} rows. Either redirect works on a new file.`);
+        show(`cat ${pair}.extra`,...files[pair+'.extra']);
+        const pipeline=level>=2?'sort | uniq -c':'sort';
+        flow(`cat ${pair} ${pair}.extra | ${pipeline} > ${name}`,
+          'The extra rows raise the frequency of selected words. Combine both files before ordering the result.');
+        show(`cat ${name}`,...files[name]);
+        break;
+      }
+      case 'access':{
+        const initial=pick(['640','644','600']);
+        const owner=pick(['tutors','readers','reviewers']);
+        const target=pick(['660','740','750']);
+        flow(`cat ${source} > ${name}`,
+          'The comparison is silent, so preserve the source and create an identical second file.');
+        session.questions.at(-1).answers.push(`cp ${source} ${name}`);
+        show(`diff ${source} ${name}`);
+        show(`chmod ${initial} ${name}`);
+        ask([`ls -l ${name}`,`ls -ld ${name}`,`ls -la ${name}`],
+          'The listing describes one file with type, permissions, owner and group.',[perms(name,initial)]);
+
+        show('groups','students '+owner);
+        ask([`chgrp ${owner} ${name}`,`chown :${owner} ${name}`],
+          'The owner and permissions stay put. Change only the group to match the new listing.');
+        show('ls -l '+name,perms(name,initial,owner));
+        change(name,initial,target,target,'Convert each final triplet to an octal digit. Only this file changes, not the default mask.');
+        show('ls -l '+name,perms(name,target,owner));
+
+        break;
+      }
+      case 'streams':{
+        const bad='lost'+step;
+        const err=name+'.err',mixed=name+'.both',tmp=name+'.tmp';
+        const failure=`cat: ${bad}: No such file or directory`;
+        ask([`cat ${source} ${bad} > ${tmp} 2> ${err}`,`cat ${bad} ${source} > ${tmp} 2> ${err}`,
+          `cat ${source} ${bad} 2> ${err} > ${tmp}`,`cat ${bad} ${source} 2> ${err} > ${tmp}`],
+          'Both streams leave the terminal, but land in different files. The message goes through descriptor 2 and the report through descriptor 1.');
+        files[tmp]=rows;files[err]=[failure];
+        show('cat '+err,failure);
+        show(`diff ${source} ${tmp}`);
+        const order=fromEnd?[source,bad]:[bad,source];
+        const cmd='cat '+order.join(' ');
+        ask([cmd+' &> '+mixed,cmd+' > '+mixed+' 2>&1',cmd+' >& '+mixed],
+          'Capture both streams in one file. The comparison reveals whether the failed read occurred before or after the valid one.');
+        files[mixed]=fromEnd?[...rows,failure]:[failure,...rows];
+        show(`diff ${tmp} ${mixed}`,fromEnd?`${count}a${length+1}`:'0a1','> '+failure);
+        flow(`grep '^cat:' ${mixed} | wc -l`,
+          'The diagnostic is the only matching row. Send matching lines to the counter on standard input.');
+        flow(`grep -v '^cat:' ${mixed} > ${name}`,
+          'Exclude the diagnostic before saving the recovered report. Its contents must match the earlier regular output.');
+        session.questions.at(-1).answers.push(`cp ${tmp} ${name}`,`cp ${source} ${name}`);
+        show(`diff ${tmp} ${name}`);
+        break;
+      }
+      case 'shell':{
+        const field=pick(['DOC','REPORT','INPUTFILE']);
+        show('unset '+field);
+        ask(`${field}=${source}`,'The parent knows the filename, but the first child does not. A plain assignment stays local.');
+        show(`echo "$${field}"`,source);
+        const probe=`sh -c 'echo "[$${field}]"'`;
+        show(probe,'[]');
+        ask([`export ${field}`,`export ${field}=$${field}`,`export ${field}=${source}`],
+          'The same child shell command can now read the value. Export the existing variable.');
+        show(probe,'['+source+']');
+        ask([`cp "$${field}" ${name}`,`cp ${source} ${name}`,`cat "$${field}" > ${name}`,`cat ${source} > ${name}`],
+          'The next comparison is silent. The new name must be a copy of the file referenced by the variable.');
+        files[name]=rows;
+        show(`diff "$${field}" ${name}`);
+        ask([`unset ${field}`,`unset -v ${field}`],
+          'The variable disappears from the parent and child. Assigning an empty value would leave the variable name visible to set.');
+        show(`set | grep '^${field}='`);
+        show(probe,'[]');
+        break;
+      }
+    }
+    result=name;
+  }
+
+  stage=2;
   const rows=files[result];
   // Resolve the fate of the exact result produced above.
   switch(plan[2]){
@@ -334,6 +597,14 @@ function generate(seed, previous = []) {
       show(`ls -l ${result}`,perms(result,mode,group));
       change(result,mode,m,m,`The new mode is ${m}. Count r as 4, w as 2 and x as 1 in each triplet. Leave the group name alone.`);
       show(`ls -l ${result}`,perms(result,m,group));
+      if(settings){
+        ask('getent group '+group,'The colon-separated group record has a name, group ID and membership list. Use the group from the previous listing.',
+          [group+':x:4810:student,alex']);
+        change(result,m,final,final,'Compare the three triplets. Keep the same group and change the permission bits on the report.');
+        show(`ls -l ${result}`,perms(result,final,group));
+        if(extra[2])ask([`ls -l ${raw}`,`ls -ld ${raw}`,`ls -la ${raw}`],'The name at the end belongs to the source data. The change to the report leaves the original alone.',[perms(raw,'644')]);
+        break;
+      }
       const snapshot=result+'.bak';
       ask([`cp -p ${result} ${snapshot}`,`cp -a ${result} ${snapshot}`,`cp --preserve ${result} ${snapshot}`],
         'The copy keeps the nondefault group, mode and timestamp, but not subsequent permission changes. A hard link would share those changes.');
@@ -349,17 +620,37 @@ function generate(seed, previous = []) {
       const job='~/bin/'+pick(['send','publish','deliver']);
       show('cat '+job,'#!/bin/bash','sleep "$1"','cat "$2"');
       const run=`${job} ${t2} ${result}`;
-      show(`sleep ${t1} &`,`[1] ${pid}`);
-      ask(run+' &','The later job table identifies both arguments. The bracketed job number and immediate prompt show this ran in the background.',[`[2] ${pid+5}`]);
-      ask('jobs','The shell numbers these jobs separately from their process IDs. The plus marks the current one.',[`[1]-  Running   sleep ${t1} &`,`[2]+  Running   ${run} &`]);
-      ask(['kill %1','kill %-',`kill ${pid}`,'kill -TERM %1',`kill -15 ${pid}`],
-        `The plain sleep is job 1 and PID ${pid}. The script must survive to print the report.`);
-      show('jobs',`[1]-  Terminated   sleep ${t1}`,`[2]+  Running      ${run} &`);
-      if(extra[2]){
-        ask(['fg %2','fg','fg %+','fg %%','fg 2','%2'],'Bring the remaining job forward. Ctrl-Z then suspends it without starting a new process.',[run,'^Z',`[2]+  Stopped   ${run}`]);
-        ask(['bg %2','bg','bg %+','bg %%','bg 2'],'Resume the same suspended job in the background. The job number remains unchanged and the prompt returns.',[`[2]+ ${run} &`]);
-        show('fg %2',run,...rows);
-      }else ask(['fg %2','fg','fg %+','fg %%','fg 2','%2'],
+      const scriptFirst=level===3||(level===2&&reverse);
+      const keep=scriptFirst?1:2,stop=3-keep;
+      const scriptPid=pid+5*(keep-1),sleepPid=pid+5*(stop-1);
+      const sleep=`sleep ${t1}`;
+      const launchSleep=()=>show(sleep+' &',`[${stop}] ${sleepPid}`);
+      if(!scriptFirst)launchSleep();
+      ask(run+' &','The later job table identifies both arguments. The bracketed job number and immediate prompt show this ran in the background.',[`[${keep}] ${scriptPid}`]);
+      if(scriptFirst)launchSleep();
+      if(settings){
+        const processes=[[pid-41,'bash'],[sleepPid,'sleep'],[scriptPid,job.slice(6)],
+          [scriptPid+1,'sleep'],[pid+9,'ps']].sort((a,b)=>a[0]-b[0]);
+        const output=['  PID TTY          TIME CMD',...processes.map(([id,cmd])=>
+          ' '+id+' pts/2    00:00:00 '+cmd)];
+        ask('ps','This list uses process IDs. The script also starts a sleep of its own, so there are more processes than shell jobs.',output);
+      }
+      const table=terminated=>[1,2].map(i=>{
+        const done=terminated&&i===stop;
+        const marker=terminated?i===keep:i===2;
+        return `[${i}]${marker?'+':'-'}  ${done?'Terminated':'Running'}   ${i===stop?sleep:run}${done?'':' &'}`;
+      });
+      ask('jobs','The shell numbers these jobs separately from their process IDs. The plus marks the current one.',table(false));
+      const target=scriptFirst?['kill %+','kill %%']:['kill %-'];
+      ask([`kill %${stop}`,...target,`kill ${sleepPid}`,`kill -TERM %${stop}`,`kill -15 ${sleepPid}`],
+        `The plain sleep is job ${stop} and PID ${sleepPid}. The script must survive to print the report.`);
+      show('jobs',...table(true));
+      const foreground=[`fg %${keep}`,'fg','fg %+','fg %%',`fg ${keep}`,`%${keep}`];
+      if(extra[2]&&(!settings||level>=2)){
+        ask(foreground,'Bring the remaining job forward. Ctrl-Z then suspends it without starting a new process.',[run,'^Z',`[${keep}]+  Stopped   ${run}`]);
+        ask([`bg %${keep}`,'bg','bg %+','bg %%',`bg ${keep}`],'Resume the same suspended job in the background. The job number remains unchanged and the prompt returns.',[`[${keep}]+ ${run} &`]);
+        show(`fg %${keep}`,run,...rows);
+      }else ask(foreground,
         `The shell prints the existing command, then the contents of ${result} as it finishes. A new launch would lack the foreground job announcement.`,[run,...rows]);
       show('jobs');
       break;
@@ -448,7 +739,9 @@ function generate(seed, previous = []) {
       answerDiff(result,copy,[`${rows.length+1}d${rows.length}`,'< '+append],
         'The deletion instruction and < marker put the extended report first and the shorter snapshot second.');
       if(extra[2])status(1);
-      flow(`sort ${result} | uniq -c | sort -nr | head -n 1`,
+      if(settings)flow(`tail -n 2 ${result}`,
+        'Read the last two rows of the longer report. The final row is the one you just appended.');
+      else flow(`sort ${result} | uniq -c | sort -nr | head -n 1`,
         'Count complete lines after grouping duplicates, then choose the largest count. Padding from an earlier count remains part of the line.');
       break;
     }
@@ -476,6 +769,63 @@ function generate(seed, previous = []) {
       }
       break;
     }
+    case 8:{
+      const parent=session.cwd,base=parent.replace('~','/home/student');
+      show('mkdir '+sub);
+      ask([`cp ${result} ${sub}`,`cp ${result} ${sub}/`,`cp ${result} ${sub}/${result}`,`cat ${result} > ${sub}/${result}`],
+        'Both the parent and child still contain the report. The comparison proves that the copy kept the original name.');
+      show('ls '+sub,result);
+      ask([`cd ${sub}`,`cd ${parent}/${sub}`,`cd ${base}/${sub}`],
+        'The prompt now ends in the name of the new directory. Changing into it does not print a path.');
+      session.cwd+='/'+sub;
+      show(`diff ${result} ../${result}`);
+      if(level<2)ask(['pwd','echo $PWD'],'The printed path is the absolute form of the current prompt.',[base+'/'+sub]);
+      else ask(['echo $OLDPWD','printenv OLDPWD'],
+        'This is the parent path. The next prompt stays in the child, so display the previous directory without switching.',[base]);
+      ask(['cd -','cd .. && pwd','cd "$OLDPWD" && pwd'],
+        'The prompt switches back and the shell prints its destination. cd with a dash does both.',[base]);
+      session.cwd=parent;
+      if(extra[2])ask(['echo $OLDPWD','printenv OLDPWD'],'The two path variables traded places when you switched back.',[base+'/'+sub]);
+      break;
+    }
+    case 9:{
+      const shortcut=pick(['viewrows','readlog','report']);
+      const op=reverse?'tail':'head';
+      const nlines=Math.min(2,rows.length);
+      const fragment=reverse?rows.slice(-nlines):rows.slice(0,nlines);
+      show(`which ${op}`,'/usr/bin/'+op);
+      ask(`alias ${shortcut}='${op} -n ${nlines}'`,
+        'The next line reveals the shortcut and its full replacement. Quote the value and keep spaces away from the equals sign.');
+      ask('type '+shortcut,'Bash can identify its own aliases. A PATH search alone would miss them.',
+        [shortcut+" is aliased to \u0060"+op+' -n '+nlines+"'"]);
+      ask([`${shortcut} ${result}`,`${op} -n ${nlines} ${result}`],
+        'Use the shortcut on the final report. Its expansion selects the indicated end of the file.',fragment);
+      show(`alias ${shortcut}='wc -l'`);
+      ask([`${shortcut} < ${result}`,`wc -l < ${result}`,`cat ${result} | wc -l`],
+        'The shortcut has changed meaning. Standard input keeps the filename out of the count.',[String(rows.length)]);
+      if(extra[2])ask(`alias ${shortcut}`,'Printing a single alias shows its latest definition, including the surrounding quotes.',[`alias ${shortcut}='wc -l'`]);
+      break;
+    }
+    case 10:{
+      const who=pick(['ME','EGO','OWNER']);
+      const report='student.'+result;
+      show('unset '+who);
+      ask(['whoami','echo $USER','id -un','printenv USER'],
+        'The login name is the part before the at sign in the prompt. A plain username has no numeric ID attached.',['student']);
+      ask([`${who}=$(whoami)`,`${who}=$USER`,`${who}=\`whoami\``,`${who}=student`,`${who}=$(id -un)`],
+        'The following echo reads a new variable. Command substitution stores the output of whoami without its trailing newline.');
+      show(`echo "$${who}.${result}"`,report);
+      ask([`cp ${result} "$${who}.${result}"`,`cp ${result} ${report}`,`cp ${result} $USER.${result}`,
+        `cp ${result} $(whoami).${result}`,`cat ${result} > ${report}`],
+        'The dot ends the variable name. The comparison shows that the original and the file prefixed with the username are identical.');
+      files[report]=rows;
+      show(`diff ${result} "$${who}.${result}"`);
+      if(extra[2])status(0);
+      ask([`wc -l "$${who}.${result}"`,`wc -l ${report}`,`wc -l $USER.${result}`],
+        'The filename beside the count includes the expanded name. Pass the copy as a file argument.',[lineCount(report)]);
+      break;
+    }
+
     case 7:{
       const word=pick(['tallyrows','measureit','auditrows']);
       const op=reverse?'wc -l':'wc -c';
@@ -506,5 +856,5 @@ function generate(seed, previous = []) {
       break;
     }
   }
-  return session;
+  return settings?chooseBlanks(session,stages,settings,rand):session;
 }

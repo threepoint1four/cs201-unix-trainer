@@ -13,13 +13,19 @@
   <header>
     <div class="title"><img src="logo.svg" width="35" height="35" alt=""><h1>Unix practice</h1><span class="course">CS 201</span></div>
     <div class="actions">
-      <button id="guide"><svg viewBox="0 0 24 24"><path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14"/></svg>Command guide</button>
-      <button id="new"><svg viewBox="0 0 24 24"><path d="M20 10a8 8 0 0 0-14-3L3 10m0-6v6h6M4 14a8 8 0 0 0 14 3l3-3m0 6v-6h-6"/></svg>New transcript</button>
+      <button id="guide" aria-label="Command guide"><svg viewBox="0 0 24 24"><path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14"/></svg><span>Command guide</span></button>
+      <button id="size" aria-haspopup="dialog" aria-controls="options" title="Choose number of tests and blanks"><span id="sizeLabel">12 blanks</span><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
+      <button id="new"><svg viewBox="0 0 24 24"><path d="M20 10a8 8 0 0 0-14-3L3 10m0-6v6h6M4 14a8 8 0 0 0 14 3l3-3m0 6v-6h-6"/></svg><span id="newLabel">New test</span></button>
     </div>
   </header>
   <section class="window" aria-label="Bash terminal">
     <div class="bar">
       <div class="lights" aria-hidden="true"><i></i><i></i><i></i></div>
+      <nav id="testNav" aria-label="Tests in this set" hidden>
+        <button id="prevTest" aria-label="Previous test"><svg viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></svg></button>
+        <select id="testIndex" aria-label="Jump to test"></select>
+        <button id="nextTest" aria-label="Next test"><svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></button>
+      </nav>
       <span class="caption"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 6a2 2 0 0 1 2-2h6l2 2h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2Z"/></svg>student@zoo — bash<span id="geometry"></span></span>
       <button id="expand" title="Expand terminal" aria-label="Expand terminal" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M4 10V4h6M14 4h6v6M20 14v6h-6M10 20H4v-6"/></svg></button>
     </div>
@@ -33,7 +39,7 @@
     <div class="actions"><button id="show">Show answers</button><button id="check" class="primary">Check answers</button></div>
   </footer>
 </main>
-<dialog aria-labelledby="guideTitle">
+<dialog id="guideDialog" aria-labelledby="guideTitle">
   <div class="dialoghead"><h2 id="guideTitle">Command guide</h2>
     <button aria-label="Close" id="close"><svg viewBox="0 0 24 24"><path d="M5 5l14 14M19 5 5 19"/></svg></button></div>
   <div class="tools"><input type="search" aria-label="Search commands" id="search" placeholder="Search commands, flags, or examples…" spellcheck="false">
@@ -41,8 +47,32 @@
   <div id="entries"></div>
   <a target="_blank" rel="noopener" href="https://zoo.cs.yale.edu/classes/cs201/UNIX.html">Yale Unix notes ↗</a>
 </dialog>
+<dialog id="options" aria-labelledby="optionsTitle">
+  <div class="dialoghead"><h2 id="optionsTitle">Practice size</h2>
+    <button aria-label="Close" id="closeOptions"><svg viewBox="0 0 24 24"><path d="M5 5l14 14M19 5 5 19"/></svg></button>
+  </div>
+  <form id="sizes">
+    <fieldset>
+      <legend>Tests to generate <small>1–50</small></legend>
+      <div class="counts">
+        <button type="button">1</button><button type="button">8</button><button type="button">12</button><button type="button">16</button>
+        <input id="testCount" type="number" inputmode="numeric" aria-label="Custom number of tests" required min="1" max="50" step="1" placeholder="Custom">
+      </div>
+    </fieldset>
+    <fieldset>
+      <legend>Blanks per test <small>1–24</small></legend>
+      <div class="counts">
+        <button type="button">8</button><button type="button">12</button><button type="button">16</button>
+        <input id="blankCount" type="number" inputmode="numeric" aria-label="Custom blanks per test" required min="1" max="24" step="1" placeholder="Custom">
+      </div>
+    </fieldset>
+    <p>Difficulty varies automatically. Most tests are close to the class examples or one step harder.</p>
+    <button class="primary" id="generate" type="submit">Generate</button>
+  </form>
+</dialog>
 <script src="guide.js"></script>
 <script src="grade.js"></script>
+<script src="practice.js"></script>
 <script src="generator.js"></script>
 <script src="app.js"></script>
 </body></html>

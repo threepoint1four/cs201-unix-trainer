@@ -173,3 +173,57 @@ pre{margin:5px 0 0;white-space:pre-wrap;overflow-wrap:anywhere;color:#e8ebef}
  .title{display:none}header .actions{width:100%;justify-content:space-between}
  footer{padding:4px 10px}
 }
+
+/* Test size and set controls */
+[hidden]{display:none!important}
+#size{gap:5px;font-variant-numeric:tabular-nums;color:#ced9e6;background:transparent}
+#size:hover,#closeOptions:hover{background:#222932}
+#size svg{width:14px}
+#testNav{display:flex;align-items:center;gap:1px;margin-left:-8px}
+#testIndex,#testNav button{border:0;background:transparent;font:560 13px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif}
+#testIndex{font-variant-numeric:tabular-nums;border-radius:5px;padding:3px 0;color:#e1e5ec}
+#testIndex option{background:#24272c}
+#testNav button{padding:6px}
+#testNav button:disabled{opacity:.35;cursor:default}
+#testNav button:enabled:hover,#testIndex:hover{background:#ffffff13}
+#options{width:min(92%,408px);height:fit-content;max-height:92dvh;gap:19px}
+#closeOptions{border:0;background:transparent;padding:7px;color:#c0c8d3}
+#sizes{display:grid;gap:20px}
+#sizes fieldset{border:0;padding:0;margin:0;min-width:0}
+#sizes legend{padding:0;margin-bottom:8px;font-size:14px;font-weight:550}
+#sizes small{color:var(--muted);font-weight:400;margin-left:4px;font-size:13px}
+.counts{display:flex;gap:7px}
+.counts button{flex:1;padding:9px 0}
+.counts button[aria-pressed=true]{color:#deedff;background:#0d335c;border-color:#5289c4}
+.counts input{width:26%;min-width:70px;border:1px solid #414b58;border-radius:7px;background:#0c0f14;padding:6px 3px;text-align:center;font-size:16px;appearance:textfield}
+.counts input::-webkit-inner-spin-button,.counts input::-webkit-outer-spin-button{appearance:none;margin:0}
+.counts input::placeholder{color:var(--muted);font-size:14px}
+.counts input:valid:required{border-color:#5289c4;background:#0d335c}
+#sizes p{font-size:13px;line-height:1.5;color:#afb8c5;margin:0}
+@media(max-width:790px){
+ .course{display:none}
+}
+@media(max-width:640px){
+ #guide span{display:none}
+ #guide{padding:10px}
+ #guide svg{height:19px;width:19px}
+ .bar:has(#testNav:not([hidden])) #geometry{display:none}
+}
+@media(max-width:560px){
+ .course{display:block}
+ #guide{margin-right:auto;padding-left:0}
+ header .actions{gap:6px}
+}
+@media(min-width:386px) and (max-width:560px){
+ #guide span{display:inline}
+}
+@media(max-width:485px){
+ .bar:has(#testNav:not([hidden])){grid-template-columns:auto 1fr auto}
+ #testNav:not([hidden])+.caption{justify-self:center}
+ #testNav:not([hidden])+.caption svg{display:none}
+}
+@media(max-width:360px){
+ #testNav:not([hidden])+.caption{display:none}
+ #testNav:not([hidden])~#expand{grid-column:3}
+ header .actions button{padding-inline:8px}
+}

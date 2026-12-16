@@ -6,11 +6,13 @@ const storage='zooshell-transcript-2';
 const terminal=$('#terminal');
 const screenPane=$('#screen');
 const message=$('#message');
-const guide=$('dialog');
-let sheet,answers,marks,revealed,previous=null,undoTimer;
+const guide=$('#guideDialog');
+const options=$('#options');
+let batch,sheet,answers,marks,revealed,previous=null,undoTimer;
 const shortcut='<kbd>Enter</kbd> Next blank <span class="space"></span><kbd>⌘ ↵</kbd> Check';
 function persist(){
-  try{localStorage.setItem(storage,JSON.stringify({seed:sheet.seed,prior:sheet.prior,answers,marks,revealed}))}catch{}
+  Object.assign(batch.items[batch.pos],{answers,marks,revealed});
+  try{localStorage.setItem(storage,JSON.stringify(batch))}catch{}
 }
 function formatOutput(line){
   const text=line.output.join('\n');
@@ -23,18 +25,30 @@ function formatOutput(line){
     (_,number,state)=>number+state.padEnd(24));
 }
 function start(saved){
-  const prior=saved?(saved.prior||[]):(sheet?.plan||[]);
-  let seed=saved?.seed??crypto.getRandomValues(new Uint32Array(1))[0];
-  sheet=generate(seed,prior);
-  // Lead with a comparison or a shell-state puzzle on the first visit.
-  if(!saved&&!prior.length){
-    for(let i=0;i<24&&![0,1,3,6].includes(sheet.plan[0]);i++)sheet=generate(++seed,prior);
-  }
-  sheet.prior=prior;
+  // Keep in-progress transcripts from the single-test version.
+  batch=saved?.items?saved:saved?.seed!=null?{items:[saved],pos:0,deck:[]}:newSet(12,1);
+  const total=batch.items.length;
+  $('#testNav').hidden=total===1;
+  $('.lights').hidden=total>1;
+  $('#testIndex').replaceChildren(...batch.items.map((_,i)=>new Option('Test '+(i+1)+' of '+total,i)));
+  $('#newLabel').textContent=total>1?'New set':'New test';
+  displayTest();
+}
+function displayTest(){
+  const saved=batch.items[batch.pos];
+  sheet=generate(saved.seed,saved.prior,saved.settings);
   answers=saved?.answers||sheet.questions.map(()=>'');
   marks=saved?.marks||sheet.questions.map(()=>'');
   revealed=saved?.revealed||false;
-  $('#intro').textContent='# Fill in the '+sheet.questions.length+' missing commands. Use later output to work backward.';
+  const count=sheet.questions.length,total=batch.items.length;
+  const blanks=count===1?'1 blank':count+' blanks';
+  $('#sizeLabel').textContent=total>1?total+' tests':blanks;
+  $('#size').setAttribute('aria-label','Practice size, '+total+(total===1?' test, ':' tests, ')+blanks+' per test');
+  $('#testIndex').value=batch.pos;
+  $('#prevTest').disabled=batch.pos===0;
+  $('#nextTest').disabled=batch.pos===total-1;
+  const level=LEVELS[sheet.level];
+  $('#intro').textContent='# '+(level?level+' · ':'')+'Fill in '+(count===1?'the missing command.':count+' missing commands.');
   terminal.innerHTML=sheet.lines.map(line=>{
     const i=line.index;
     const blank=i!==undefined;
@@ -109,7 +123,7 @@ function expandWindow(){
   if(anchor)screenPane.scrollTop+=anchor.getBoundingClientRect().top-screenPane.getBoundingClientRect().top-old;
 }
 $('#expand').onclick=expandWindow;
-$('.bar').ondblclick=e=>{if(!e.target.closest('button'))expandWindow()};
+$('.bar').ondblclick=e=>{if(!e.target.closest('button,select'))expandWindow()};
 function firstVisible(){
   const top=screenPane.getBoundingClientRect().top;
   return [...terminal.querySelectorAll('.line')].find(row=>row.getBoundingClientRect().bottom>top);
@@ -136,7 +150,7 @@ function refresh(){
   });
   $('#show').textContent=revealed?'Hide answers':'Show answers';
   $('#show').setAttribute('aria-pressed',revealed);
-  if(previous)message.innerHTML='New transcript <button id="undo">Undo</button>';
+  if(previous)message.innerHTML=$('#newLabel').textContent+' <button id="undo">Undo</button>';
   else if(tried)message.textContent=right+' / '+sheet.questions.length+' matched'+(tried<sheet.questions.length?' · '+(sheet.questions.length-tried)+' unchecked':'');
   else message.innerHTML=shortcut;
 }
@@ -163,11 +177,17 @@ function check(){
   if(wrong!==-1)focusAt(wrong);
   else if(marks.includes(''))focusAt(marks.indexOf(''));
 }
-function next(){
+function next(count,total){
   clearTimeout(undoTimer);
-  if(answers.some(a=>a.trim()))previous={seed:sheet.seed,prior:sheet.prior,answers,marks,revealed};
-  start();
+  const changed=count!==sheet.questions.length||total!==batch.items.length;
+  previous=changed||batch.items.some(item=>item.answers?.some(a=>a.trim()))?batch:null;
+  start(newSet(count,total,sheet.plan,sheet.level,batch.deck));
   undoTimer=setTimeout(()=>{if(previous){previous=null;refresh()}},15000);
+}
+function jump(pos){
+  if(pos<0||pos>=batch.items.length||pos===batch.pos)return;
+  batch.pos=pos;
+  displayTest();
 }
 message.addEventListener('click',e=>{
   if(e.target.id==='undo'&&previous){
@@ -215,7 +235,7 @@ terminal.addEventListener('keydown',event=>{
   field.dispatchEvent(new Event('input',{bubbles:true}));
 });
 document.addEventListener('keydown',e=>{
-  if(guide.open||e.isComposing)return;
+  if(guide.open||options.open||e.isComposing)return;
   if(e.key==='Escape'&&$('main').classList.contains('expanded')){
     e.preventDefault();expandWindow();return;
   }
@@ -234,7 +254,39 @@ $('#show').onclick=()=>{
   revealed=!revealed;refresh();persist();
   if(anchor)screenPane.scrollTop+=anchor.getBoundingClientRect().top-old;
 };
-$('#new').onclick=next;
+$('#new').onclick=()=>next(sheet.questions.length,batch.items.length);
+$('#prevTest').onclick=()=>jump(batch.pos-1);
+$('#nextTest').onclick=()=>jump(batch.pos+1);
+$('#testIndex').onchange=event=>jump(+event.target.value);
+function setCount(input,number){
+  const presets=[...input.parentElement.querySelectorAll('button')];
+  for(const button of presets){
+    button.setAttribute('aria-pressed',number===+button.textContent);
+  }
+  input.required=!presets.some(button=>+button.textContent===number);
+  if(number!==undefined)input.value=input.required?number:'';
+}
+function readCount(input){
+  const selected=input.parentElement.querySelector('[aria-pressed="true"]');
+  return selected?+selected.textContent:input.valueAsNumber;
+}
+$('#size').onclick=()=>{
+  setCount($('#testCount'),batch.items.length);
+  setCount($('#blankCount'),sheet.questions.length);
+  options.showModal();
+};
+$('#closeOptions').onclick=()=>options.close();
+$('#sizes').oninput=event=>setCount(event.target);
+$('#sizes').onclick=event=>{
+  const preset=event.target.closest('.counts button');
+  if(!preset)return;
+  setCount(preset.parentElement.querySelector('input'),+preset.textContent);
+};
+$('#sizes').onsubmit=event=>{
+  event.preventDefault();
+  options.close();
+  next(readCount($('#blankCount')),readCount($('#testCount')));
+};
 $('#topic').innerHTML='<option value="">All principles</option>'+topics.map((t,i)=>'<option value="'+i+'">P'+i+' · '+t+'</option>').join('');
 function list(){
   const q=$('#search').value.trim().toLowerCase(),p=$('#topic').value;
@@ -248,10 +300,10 @@ $('#guide').onclick=()=>{list();guide.showModal();$('#search').focus()};
 $('#search').oninput=list;
 $('#topic').onchange=list;
 $('#close').onclick=()=>guide.close();
-guide.addEventListener('click',event=>{
-  if(event.target!==guide)return;
-  const r=guide.getBoundingClientRect();
-  if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)guide.close();
+for(const dialog of [guide,options])dialog.addEventListener('click',event=>{
+  if(event.target!==dialog)return;
+  const r=dialog.getBoundingClientRect();
+  if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)dialog.close();
 });
 let current;
 try{current=JSON.parse(localStorage.getItem(storage))}catch{}

@@ -17,7 +17,7 @@ const {resolve}=require('node:path');
     const click=id=>page.locator('#'+id).click();
     const input=i=>page.locator('[data-i="'+i+'"]');
     const visible=async selector=>assert.ok(await page.locator(selector).isVisible());
-    await assertPage('sheet.questions.length>=12&&sheet.questions.length<=15');
+    await assertPage('sheet.questions.length===12&&batch.items.length===1');
     await page.evaluate('start({seed:0,prior:[]})');
     await assertPage('document.querySelector("#screen").innerText.includes(\'echo "$SRC"\')');
     await assertPage('!document.querySelector("#screen").innerText.includes("undefined")');
@@ -62,6 +62,56 @@ const {resolve}=require('node:path');
     for(let i=0;i<keys.length;i++)await input(i).fill(keys[i]);
     await click('check');await assertPage('marks.every(m=>m==="yes")');
     await page.reload();await assertPage('marks.every(m=>m==="yes")');
+    const preset=(row,n)=>page.locator('.counts').nth(row).getByText(String(n),{exact:true}).click();
+    for(const total of [8,12,16]){
+      await click('size');await visible('#options');
+      await preset(0,total);await preset(1,total);
+      await click('generate');
+      await assertPage('batch.items.length==='+total+'&&document.querySelectorAll(".blank").length==='+total);
+      await assertPage('new Set(batch.items.map(item=>item.settings.level)).size===4');
+      await assertPage('batch.items.filter(item=>[1,2].includes(item.settings.level)).length==='+total*.75);
+      await assertPage('document.querySelector("#prevTest").disabled');
+      const key=await page.evaluate('sheet.questions[0].answers[0]');
+      const seed=await page.evaluate('sheet.seed');
+      await input(0).fill(key);await click('check');
+      await click('nextTest');
+      await assertPage('batch.pos===1&&answers.every(a=>!a)&&!revealed');
+      await input(0).fill('another answer');await click('show');await page.reload();
+      await assertPage('batch.pos===1&&revealed&&answers[0]==="another answer"');
+      await click('prevTest');
+      assert.equal(await input(0).inputValue(),key);
+      await assertPage('marks[0]==="yes"&&!revealed&&sheet.seed==='+seed);
+      await page.selectOption('#testIndex',String(total-1));
+      await assertPage('batch.pos===batch.items.length-1&&document.querySelector("#nextTest").disabled');
+      await click('new');await assertPage('batch.pos===0&&batch.items.length==='+total);
+      await click('undo');await assertPage('batch.pos===batch.items.length-1');
+      await page.selectOption('#testIndex','0');assert.equal(await input(0).inputValue(),key);
+    }
+    await click('size');
+    for(const [selector,value] of [['#testCount','0'],['#testCount','51'],['#blankCount','25'],['#blankCount','2.5']]){
+      await page.fill(selector,value);await click('generate');
+      await assertPage('options.open&&!document.querySelector("#sizes").checkValidity()');
+      await page.fill(selector,'9');
+    }
+    await page.fill('#testCount','7');await page.fill('#blankCount','17');await page.press('#blankCount','Enter');
+    await assertPage('batch.items.length===7&&sheet.questions.length===17&&!options.open');
+    await click('new');await assertPage('batch.items.length===7&&sheet.questions.length===17');
+    await click('size');await page.keyboard.press('Escape');await assertPage('!options.open');
+    await click('size');await page.fill('#testCount','50');await page.fill('#blankCount','24');await click('generate');
+    await page.selectOption('#testIndex','49');await page.reload();
+    await assertPage('batch.items.length===50&&batch.pos===49&&sheet.questions.length===24');
+    for(const width of [320,375,390,560,561,650,768,1280]){
+      await page.setViewportSize({width,height:800});
+      await assertPage('document.documentElement.scrollWidth<=innerWidth');
+      await assertPage('document.querySelector(".bar").scrollWidth<=document.querySelector(".bar").clientWidth+1');
+      await click('size');
+      await assertPage('options.scrollWidth<=options.clientWidth+1&&options.clientHeight<500');
+      await click('closeOptions');
+    }
+    await click('size');await preset(0,1);await page.fill('#blankCount','1');await click('generate');
+    await assertPage('sheet.questions.length===1&&document.querySelector("#testNav").hidden');
+    await click('size');await preset(1,16);await click('generate');
+    await assertPage('sheet.questions.length===16&&batch.items.length===1');
     for(const width of [320,390,560,660,768,1024,1440]){
       await page.setViewportSize({width,height:800});
       for(let i=0;i<5;i++){
@@ -87,6 +137,6 @@ const {resolve}=require('node:path');
       await click('guide');await assertPage('document.querySelector("dialog").scrollWidth<=document.querySelector("dialog").clientWidth+1');await click('close');
     }
     assert.deepEqual(errors,[]);
-    console.log('Offline browser passed generation, grading, corrections, reloads, guide, undo, keyboard navigation and seven widths.');
+    console.log('Offline browser passed custom sizes, presets, set navigation, validation, grading, reloads, guide, undo, keyboard and responsive layouts.');
   }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1})
