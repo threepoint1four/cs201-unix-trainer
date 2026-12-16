@@ -1,7 +1,7 @@
 // New transcripts use short, original variations on the course's worked
 // examples. Each block leaves visible evidence before moving to another idea.
 // Earlier versions of the app can still replay their own saved seeds.
-function courseTranscript(seed,previous,{count,level,classic=false,mix}){
+function courseTranscript(seed,previous,{count,level,classic=false,mix,examVersion,fullFinal=false}){
   let n=seed>>>0;
   function rand(max){
     n=(n+0x6d2b79f5)>>>0;
@@ -67,7 +67,9 @@ function courseTranscript(seed,previous,{count,level,classic=false,mix}){
     ask([command,...alternatives],expected.out,why,{stream:{input:{...files},expected}});
     Object.assign(files,expected.writes);
   }
-  const plain=mix&&!plan.some(t=>['copies','shell','lookup'].includes(t));
+  const revised=examVersion===2;
+  const plain=mix&&!plan.some(t=>['copies','shell','lookup','scriptInfo'].includes(t));
+  const localOnly=revised&&!plain&&(fullFinal||rand(2)===0);
   const sample=plain?pick([
     ['trees.txt','maple','cedar','pine','elm'],
     ['clubs','math club','chess team','film club','solar car'],
@@ -75,11 +77,11 @@ function courseTranscript(seed,previous,{count,level,classic=false,mix}){
     ['week.txt','Monday','Tuesday','Wednesday','Thursday'],
     ['cities','New Haven','Boston','New York','Chicago']
   ]):null;
-  const name=plain?sample[0]:pick(['test','date','sort','cut','find','tr','uniq','paste','printf','logname']);
+  const name=plain?sample[0]:localOnly?pick(['finch','gecko','otter','heron']):pick(['test','date','sort','cut','find','tr','uniq','paste','printf','logname']);
   const now='Thu Dec 10 03:'+(plan.indexOf('shell')<plan.indexOf('copies')?'20':'24')+':30 PM EST 2026';
   const effects={pwd:path,whoami:'student',date:now,uname:'Linux',hostname:'zoo'};
   const rows=plain?shuffle(sample.slice(1,4)):shuffle(['pwd','whoami',pick(['date','hostname','uname'])]);
-  const copy=name+pick(['2','.bak','.copy']);
+  const copy=localOnly?pick(['badger','robin','wren']):name+pick(['2','.bak','.copy']);
   const flags=pick(['644','664']);
   const directory=pick(['lab','review','work','practice']);
   const group=pick(['graders','staff','tutors']);
@@ -127,8 +129,15 @@ function courseTranscript(seed,previous,{count,level,classic=false,mix}){
     'Change: 2026-12-10 15:08:00.000000000 -0500',
     ' Birth: -'
   ],'The inode, size and separate access and modification times are the distinctive output of stat.');
-  const which=()=>ask(['which '+name,'type -P '+name,...(['test','printf'].includes(name)?[]:['command -v '+name,'type -p '+name])],
+  const which=()=>{
+    if(localOnly){
+      ask('which '+name,['which: no '+name+' in (/usr/local/bin:/usr/bin:/bin)'],
+        'The diagnostic lists the directories searched for an executable. The local file exists in the current directory.');
+      return;
+    }
+    ask(['which '+name,'type -P '+name,...(['test','printf'].includes(name)?[]:['command -v '+name,'type -p '+name])],
     ['/usr/bin/'+name],'This is a program on the search path. The file of the same name in the current directory is separate.');
+  };
   const inspect=()=>ask(['ls -l '+name,'ls -ld '+name,'ls -la '+name],[listing()],
     'One row with the mode, owner, group, size and timestamp is a long listing for this file.');
   const pwd=()=>ask(['pwd','pwd -P','printenv PWD'],[cwd.replace('~','/home/student')],
@@ -139,6 +148,14 @@ function courseTranscript(seed,previous,{count,level,classic=false,mix}){
   const clock=()=>plan.indexOf('copies')>=0&&stage>plan.indexOf('copies')?'15:24':'15:20';
   const uptime=()=>` ${clock()}:30 up 2 days,  3:18,  2 users,  load average: 0.16, 0.08, 0.05`;
   const topicsByName={
+    scriptInfo(){
+      show('cat '+name,...rows);
+      wc();
+      const builtin=pick(['type','alias','cd','pwd']);
+      ask('type '+builtin,[builtin+' is a shell builtin'],
+        'The shell describes how the name resolves. The wording distinguishes a built-in command from a program on disk.');
+      if(!fullFinal)identify();
+    },
     inspect(){
       if(level<=1)show('ls',list());
       cat();wc();stat();
@@ -154,7 +171,7 @@ function courseTranscript(seed,previous,{count,level,classic=false,mix}){
       inspect();cat();
     },
     jobs(){
-      const two=level>=2&&!close&&rand(2)===1;
+      const two=!fullFinal&&level>=2&&!close&&rand(2)===1;
       const secs=pick([100,200,300,500,800,1000]);
       const pid=13000+rand(6000);
       const job=two?2:1;
@@ -165,7 +182,10 @@ function courseTranscript(seed,previous,{count,level,classic=false,mix}){
         ...(two?[`${pid-3} pts/2    00:00:00 sleep`]:[]),
         `${pid} pts/2    00:00:00 sleep`,`${pid+1} pts/2    00:00:00 ps`];
       const jobs=[...(two?['[1]-  Running   sleep 900 &']:[]),`[${job}]+  Running   sleep ${secs} &`];
-      if(!close&&level>0&&rand(2)){
+      if(revised){
+        ask('ps',ps,'Read the PID column and match it to the number printed at launch.');
+        ask('jobs',jobs,'The bracketed number is local to the shell. The command and duration identify the running job.');
+      }else if(!close&&level>0&&rand(2)){
         ask('ps',ps,'PID, terminal, CPU time and command are the columns of a process snapshot.');
         show('jobs',...jobs);
       }else{
@@ -176,9 +196,14 @@ function courseTranscript(seed,previous,{count,level,classic=false,mix}){
       const target=older?1:job,id=older?pid-3:pid;
       const aliases=older?['%-']:['%+','%%'];
       const choices=['%'+target,String(id),...aliases].flatMap(t=>['kill '+t,'kill -TERM '+t,'kill -15 '+t]);
-      ask(choices,[`[${target}]${older?'-':'+'}  Terminated   sleep ${older?900:secs}`],
+      const terminated=`[${target}]${older?'-':'+'}  Terminated   sleep ${older?900:secs}`;
+      ask(choices,revised?[]:[terminated],
         `The terminated duration identifies job ${target}. Use %${target} for its job number or ${id} for its PID.`);
-      if(two)show('jobs',older?`[2]+  Running   sleep ${secs} &`:'[1]+  Running   sleep 900 &');
+      if(revised){
+        const survivor=older?`[2]+  Running   sleep ${secs} &`:'[1]+  Running   sleep 900 &';
+        const report=two?(older?[terminated,survivor]:[survivor,terminated]):[terminated];
+        show('jobs',...report);
+      }else if(two)show('jobs',older?`[2]+  Running   sleep ${secs} &`:'[1]+  Running   sleep 900 &');
     },
     copies(){
       if(mix)show('ls',list());
@@ -189,15 +214,17 @@ function courseTranscript(seed,previous,{count,level,classic=false,mix}){
       ask(ways,[],
         'The silent diff means the files match. Both names survive with separate timestamps, so make a copy.');
       files[copy]=rows.slice();entries.add(copy);
-      show(level>=2&&rand(2)?'diff '+name+'*':`diff ${name} ${copy}`);
+      show(!localOnly&&level>=2&&rand(2)?'diff '+name+'*':`diff ${name} ${copy}`);
       showBoth();
-      const changeCopy=!close&&rand(2);
+      const changeCopy=!fullFinal&&!close&&rand(2);
       const target=changeCopy?copy:name;
-      ask(['touch '+target,'touch -m '+target],[],
+      const changes=['touch '+target,'touch -m '+target];
+      if(fullFinal)changes.push(`touch -r ${copy} ${name}`,`touch -m -r ${copy} ${name}`);
+      ask(changes,[],
         `Only the timestamp on ${target} moves forward. Touching the file keeps its contents and byte count intact.`);
       if(changeCopy)show(`ls -l ${name} ${copy}`,listing(),info(copy,'15:23',mode,'students'));
-      else {stamp='15:23';showBoth()}
-      if(close||!rand(2))which();
+      else {stamp=fullFinal?'15:21':'15:23';showBoth()}
+      if(localOnly||close||!rand(2))which();
       else if(level>=2)ask(['type '+name],['test','printf'].includes(name)?
         [name+' is a shell builtin']:[name+' is /usr/bin/'+name],
         'Bash type explains how a bare command name resolves. The local copy does not change command lookup.');
@@ -209,13 +236,14 @@ function courseTranscript(seed,previous,{count,level,classic=false,mix}){
       const label=pick(['Computer Science','Intro to Programming','Data Structures','Unix Basics']);
       const nick=pick(['course','quick','cs201','mycmd','short']);
       const local=['source ./'+name,'. ./'+name,'bash '+name,'bash ./'+name,'sh '+name,'sh ./'+name,'bash < '+name,'sh < '+name];
+      if(localOnly)local.push('source '+name,'. '+name);
       if(mode.startsWith('7'))local.push('./'+name);
       ask(local,rows.map(command=>effects[command]),
         'Read the commands near the top in order. The local file produces all these lines. The ./ prefix selects it even when a system command has the same name.');
       ask(`${key}='${label}'`,[],
         'The next line expands a shell variable. Use no spaces around the equals sign and quote the entire value.');
       show(`echo "$${key}"`,label);
-      const expansion=close?'alias':pick(['alias','pwd','whoami','ls -l']);
+      const expansion=close||fullFinal?'alias':pick(['alias','pwd','whoami','ls -l']);
       ask(`alias ${nick}='${expansion}'`,[],
         'The shortcut on the next prompt has a definition in the listing. Alias takes the name and its replacement as a single argument.');
       const definition=`alias ${nick}='${expansion}'`;

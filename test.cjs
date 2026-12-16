@@ -248,3 +248,29 @@ assert.ok(!accepted('kill -s KILL %2',{answers:['kill %2']}));
 
 assert.ok(accepted('cp /home/student/cs201/'+original+' ~/cs201/'+dest,copyQuestion));
 assert.ok(!accepted('cp /tmp/'+original+' ~/cs201/'+dest,copyQuestion));
+
+const first=newSet(12,1).items[0];
+assert.ok(first.settings.fullFinal);
+const scripts=new Set(),durations=new Set();
+for(let seed=0;seed<40;seed++){
+  const s=generate(seed,first.prior,first.settings);
+  const keys=s.questions.map(q=>q.answers[0]);
+  assert.deepEqual(Array.from(keys,k=>k.split(/[ =]/)[0]).slice(0,10),
+    ['wc','type','sleep','ps','jobs','kill','cp','touch','which','source']);
+  const file=keys[0].split(' ')[1];
+  scripts.add(file);durations.add(keys[2]);
+  assert.equal(s.lines[0].command,'cat '+file);
+  const line=i=>s.lines.find(l=>l.index===i);
+  const pid=line(2).output[0].split(' ')[1];
+  assert.ok(line(3).output.some(row=>row.startsWith(pid+' ')&&row.endsWith(' sleep')));
+  assert.ok(line(4).output[0].includes(keys[2]));
+  assert.equal(line(5).output.length,0);
+  assert.ok(s.lines.some(l=>l.command==='jobs'&&l.output[0].includes('Terminated')));
+  assert.ok(line(8).output[0].includes('no '+file+' in'));
+  assert.ok(accepted('source '+file,s.questions[9]));
+  assert.ok(accepted('kill '+pid,s.questions[5]));
+  assert.ok(!accepted('ps',s.questions[4]));
+  assert.ok(keys.every(k=>!k.includes('|')));
+}
+assert.ok(scripts.size>=3&&durations.size>=4);
+console.log('Second-final sequence, evidence and accepted alternatives passed.');

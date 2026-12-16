@@ -314,7 +314,7 @@ try{
   // Only refresh untouched sets from older builds. A saved answer always
   // reopens beside the transcript it was written for.
   const old=current?.items||(current?[current]:[]);
-  if(old.length&&!old[0].settings?.mix&&!old.some(t=>t.answers?.some(a=>a.trim()))){
+  if(old.length&&old[0].settings?.examVersion!==2&&!old.some(t=>t.answers?.some(a=>a.trim()))){
     const item=old[current.pos||0];
     const last=generate(item.seed,item.prior,item.settings);
     current=newSet(old[0].settings?.count||12,old.length,last.plan,last.level,[],[signature(last)]);

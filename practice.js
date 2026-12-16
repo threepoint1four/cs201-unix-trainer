@@ -43,12 +43,13 @@ function remember(recent,sheet){
 // Each group contains mutually exclusive ways to test a related skill.
 // A shuffled plan is scored using the actual blanks, after hiding commands.
 const PRACTICE_GROUPS=[
-  ['inspect','read','where'],['jobs','resume'],['copies'],['shell'],
+  ['inspect','read','where','scriptInfo'],['jobs','resume'],['copies'],['shell'],
   ['permissions','mode'],['paths','parent'],['search'],['edits','compare'],
   ['system','account'],['catalog'],['move'],['hidden'],['variables'],
   ['aliases'],['login','machine'],['sort'],['fields'],['case'],
   ['archive','links'],['lookup'],['cleanup'],['redirect'],['locate']
 ];
+const finalTopics=new Set(['inspect','read','scriptInfo','jobs','resume','copies','shell','aliases','variables','lookup']);
 function drawTest(count,level,prior,recent){
   const parts=Math.ceil(count/3);
   const previous=new Set([...prior,...(recent.at(-1)?.topics||[])]);
@@ -63,14 +64,26 @@ function drawTest(count,level,prior,recent){
     !(level<2&&['links','archive','fields','case','variables','resume','locate'].includes(t))
   )).filter(group=>group.length);
   const start=crypto.getRandomValues(new Uint32Array(1))[0];
+  // An occasional 12-blank transcript follows the supplied exam from
+  // start to finish. The same recent-topic and sourcing limits still apply.
+  const model=['scriptInfo','jobs','copies','shell'];
+  if(count===12&&!cost.has('source')&&model.every(t=>!previous.has(t))&&
+    (!recent.length||!recent.some(item=>item.topics.includes('scriptInfo')))){
+    const settings={count,level,style:'course',mix:model,examVersion:2,fullFinal:true};
+    return {recipe:{seed:start,prior,settings},sheet:generate(start,prior,settings)};
+  }
   let best,lowest=Infinity;
   for(let i=0;i<36;i++){
     const ranked=candidates.map(group=>{
       const topic=group[Math.floor(Math.random()*group.length)];
       return {topic,rank:Math.random()*8+(used.get(topic)||0)};
     }).sort((a,b)=>a.rank-b.rank);
+    // Reserve room for topics shared by both finals while letting the
+    // remaining slots use the full lecture pool.
+    const anchors=ranked.filter(x=>finalTopics.has(x.topic)).slice(0,Math.floor(parts/2));
     const mix=[];
-    for(const {topic} of ranked){
+    for(const {topic} of [...anchors,...ranked]){
+      if(mix.includes(topic))continue;
       // Keep the less common tools in the rotation without concentrating
       // them into one disproportionately hard test.
       const bonus=['archive','links','fields','case','locate'];
@@ -81,7 +94,7 @@ function drawTest(count,level,prior,recent){
     // Metadata and introductory listings describe the initial directory.
     const opener=mix.findIndex(t=>PRACTICE_GROUPS[0].includes(t));
     if(opener>0)[mix[0],mix[opener]]=[mix[opener],mix[0]];
-    const settings={count,level,style:'course',mix};
+    const settings={count,level,style:'course',mix,examVersion:2};
     const seed=(start+i)>>>0;
     const sheet=generate(seed,prior,settings);
     const record=signature(sheet);
