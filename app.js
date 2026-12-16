@@ -1,10 +1,10 @@
 'use strict';
 const $=selector=>document.querySelector(selector);
-const escapeHTML=value=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;'}[ch]));
-const pad=n=>String(n).padStart(2,'0');
+const escapeHTML=value=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 const topics=['Command line','Files & paths','Streams & filters','System information','Permissions','Shell & variables','Processes'];
 const storage='zooshell-transcript-2';
 const terminal=$('#terminal');
+const screenPane=$('#screen');
 const message=$('#message');
 const guide=$('dialog');
 let sheet,answers,marks,revealed,previous=null,undoTimer;
@@ -12,8 +12,18 @@ const shortcut='<kbd>Enter</kbd> Next blank <span class="space"></span><kbd>⌘ 
 function persist(){
   try{localStorage.setItem(storage,JSON.stringify({seed:sheet.seed,prior:sheet.prior,answers,marks,revealed}))}catch{}
 }
+function formatOutput(line){
+  const text=line.output.join('\n');
+  // Keep multi-file counts and job descriptions in their terminal columns.
+  if(line.command?.startsWith('wc -l ')&&text.endsWith(' total')){
+    const width=text.split('\n').at(-1).indexOf(' ');
+    return text.replace(/^\d+/gm,n=>n.padStart(width));
+  }
+  return text.replace(/^(\[\d+\][+-]  )(Running|Stopped|Terminated) +/gm,
+    (_,number,state)=>number+state.padEnd(24));
+}
 function start(saved){
-  const prior=saved?.prior||sheet?.plan||[];
+  const prior=saved?(saved.prior||[]):(sheet?.plan||[]);
   let seed=saved?.seed??crypto.getRandomValues(new Uint32Array(1))[0];
   sheet=generate(seed,prior);
   // Lead with a comparison or a shell-state puzzle on the first visit.
@@ -24,16 +34,85 @@ function start(saved){
   answers=saved?.answers||sheet.questions.map(()=>'');
   marks=saved?.marks||sheet.questions.map(()=>'');
   revealed=saved?.revealed||false;
-  $('#intro').innerHTML='Fill in <strong>'+sheet.questions.length+' missing commands</strong> in one Bash session. Use later output to work backward.';
+  $('#intro').textContent='# Fill in the '+sheet.questions.length+' missing commands. Use later output to work backward.';
   terminal.innerHTML=sheet.lines.map(line=>{
     const i=line.index;
     const blank=i!==undefined;
-    const input=blank?'<label><span class="index">'+pad(i+1)+'</span><input data-i="'+i+'" aria-label="Command '+(i+1)+'" value="'+escapeHTML(answers[i])+'" placeholder="Enter command" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" maxlength="420"><span class="mark"></span></label>':escapeHTML(line.command);
-    return '<div class="line'+(blank?' blank':'')+'" '+(blank?'id="line'+i+'"':'')+'><div class="command"><span class="prompt">'+escapeHTML(line.cwd)+' <b>$</b></span>'+input+'</div>'+
-      (line.output.length?'<div class="out">'+escapeHTML(line.output.join('\n'))+'</div>':'')+
+    const prompt='<span class="prompt"><span class="host">student@zoo:</span><span class="path">'+escapeHTML(line.cwd)+'</span><span class="dollar">$ </span></span>';
+    const input=blank?'<textarea rows="1" data-i="'+i+'" aria-label="Command '+(i+1)+'" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="next" maxlength="420">'+escapeHTML(answers[i])+'</textarea><div class="mirror" aria-hidden="true"></div><span class="mark"></span>':escapeHTML(line.command);
+    return '<div class="line'+(blank?' blank':'')+'" '+(blank?'id="line'+i+'"':'')+'><div class="command" style="--path-length:'+line.cwd.length+'">'+prompt+input+'</div>'+
+      (line.output.length?'<div class="out">'+escapeHTML(formatOutput(line))+'</div>':'')+
       (blank?'<div class="reason"></div>':'')+'</div>';
   }).join('');
-  refresh();persist();window.scrollTo(0,0);
+  terminal.querySelectorAll('textarea').forEach(drawEditor);
+  refresh();persist();
+  screenPane.scrollTop=0;
+  window.scrollTo(0,0);
+  if(matchMedia('(pointer:fine)').matches){
+    const first=terminal.querySelector('textarea');
+    first.focus({preventScroll:true});
+    first.setSelectionRange(first.value.length,first.value.length);
+    drawEditor(first);
+  }
+}
+// The mirror gives each command its natural number of terminal rows. Native
+// textareas retain selection, dictation, editing shortcuts, and screen reader support.
+function drawEditor(input){
+  const command=input.closest('.command');
+  const mirror=command.querySelector('.mirror');
+  const text=input.value,at=input.selectionStart;
+  const active=input===document.activeElement&&input.selectionEnd===at;
+  command.classList.toggle('editor-active',active);
+  command.parentElement.classList.toggle('empty',!text);
+  if(active){
+    const point=document.createElement('span');
+    point.className='point';
+    point.textContent=text[at]||' ';
+    mirror.replaceChildren(text.slice(0,at),point,text.slice(at+1));
+  }else mirror.textContent=text;
+  input.scrollTop=0;
+}
+terminal.addEventListener('focusin',event=>{
+  if(event.target.matches('textarea'))drawEditor(event.target);
+});
+terminal.addEventListener('focusout',event=>{
+  if(event.target.matches('textarea'))drawEditor(event.target);
+});
+document.addEventListener('selectionchange',()=>{
+  const input=document.activeElement;
+  if(input.matches('textarea')&&terminal.contains(input))drawEditor(input);
+});
+// Derive the window dimensions from the displayed character grid.
+function dimensions(){
+  const sample=document.createElement('span');
+  sample.textContent='0000000000';
+  sample.style.cssText='position:absolute;visibility:hidden;white-space:pre';
+  screenPane.append(sample);
+  const cell=sample.getBoundingClientRect();
+  const css=getComputedStyle(screenPane);
+  const w=screenPane.clientWidth-parseFloat(css.paddingLeft)-parseFloat(css.paddingRight);
+  const h=screenPane.clientHeight-parseFloat(css.paddingTop)-parseFloat(css.paddingBottom);
+  sample.remove();
+  $('#geometry').textContent=' — '+Math.floor(10*w/cell.width)+'×'+Math.floor(h/parseFloat(css.lineHeight));
+}
+new ResizeObserver(dimensions).observe(screenPane);
+function expandWindow(){
+  const anchor=firstVisible();
+  const old=anchor?.getBoundingClientRect().top-screenPane.getBoundingClientRect().top;
+  const expanded=$('main').classList.toggle('expanded');
+  const label=expanded?'Restore terminal':'Expand terminal';
+  const button=$('#expand');
+  button.setAttribute('aria-label',label);
+  button.setAttribute('aria-pressed',expanded);
+  button.title=label;
+  button.querySelector('path').setAttribute('d',expanded?'M10 4v6H4m16 0h-6V4M4 14h6v6m4 0v-6h6':'M4 10V4h6M14 4h6v6M20 14v6h-6M10 20H4v-6');
+  if(anchor)screenPane.scrollTop+=anchor.getBoundingClientRect().top-screenPane.getBoundingClientRect().top-old;
+}
+$('#expand').onclick=expandWindow;
+$('.bar').ondblclick=e=>{if(!e.target.closest('button'))expandWindow()};
+function firstVisible(){
+  const top=screenPane.getBoundingClientRect().top;
+  return [...terminal.querySelectorAll('.line')].find(row=>row.getBoundingClientRect().bottom>top);
 }
 function refresh(){
   let right=0,tried=0;
@@ -44,7 +123,7 @@ function refresh(){
     const marker=row.querySelector('.mark');
     marker.textContent=result==='yes'?'✓':result==='no'?'×':'';
     marker.title=result==='yes'?'Accepted':result==='no'?'No match':'';
-    const input=row.querySelector('input');
+    const input=row.querySelector('textarea');
     input.setAttribute('aria-invalid',result==='no'?'true':'false');
     const box=row.querySelector('.reason');
     if(revealed){
@@ -66,7 +145,11 @@ function focusAt(i){
   if(!el)return;
   el.focus({preventScroll:true});
   const rect=el.getBoundingClientRect();
-  if(rect.bottom>innerHeight-140||rect.top<105)el.scrollIntoView({block:'center'});
+  const view=screenPane.getBoundingClientRect();
+  if(rect.bottom>view.bottom-60||rect.top<view.top+36){
+    screenPane.scrollTop+=rect.top-view.top-view.height*.36;
+  }
+  drawEditor(el);
 }
 function check(){
   previous=null;
@@ -94,13 +177,49 @@ message.addEventListener('click',e=>{
 terminal.addEventListener('input',e=>{
   const i=+e.target.dataset.i;
   if(!Number.isInteger(i))return;
-  answers[i]=e.target.value;
+  const input=e.target;
+  if(/[\r\n]/.test(input.value))input.value=input.value.replace(/[\r\n]+/g,' ');
+  answers[i]=input.value;
+  drawEditor(input);
   if(marks[i]||previous){marks[i]='';previous=null;refresh()}
   else if(!marks.some(Boolean)&&!message.querySelector('kbd'))message.innerHTML=shortcut;
   persist();
 });
+// Bash-style line editing. The cut buffer stays in this tab.
+let cutText='';
+terminal.addEventListener('keydown',event=>{
+  const field=event.target;
+  if(!field.matches('textarea')||!event.ctrlKey||event.metaKey||event.altKey||
+     event.shiftKey||event.isComposing)return;
+  const key=event.key.toLowerCase();
+  if(!['a','e','u','k','y'].includes(key))return;
+  // Keep the platform select-all shortcut outside macOS.
+  if(key==='a'&&!/Mac/.test(navigator.platform))return;
+  event.preventDefault();
+  if(key==='a'||key==='e'){
+    const at=key==='a'?0:field.value.length;
+    field.setSelectionRange(at,at);
+    drawEditor(field);
+    return;
+  }
+  const from=key==='u'?0:field.selectionStart;
+  const to=key==='k'?field.value.length:field.selectionEnd;
+  if(key==='y'){
+    if(!cutText)return;
+    field.setRangeText(cutText.slice(0,field.maxLength-field.value.length+to-from),from,to,'end');
+  }else{
+    if(from===to)return;
+    cutText=field.value.slice(from,to);
+    field.setRangeText('',from,to,'end');
+  }
+  field.dispatchEvent(new Event('input',{bubbles:true}));
+});
 document.addEventListener('keydown',e=>{
-  if(guide.open||e.key!=='Enter'||e.isComposing)return;
+  if(guide.open||e.isComposing)return;
+  if(e.key==='Escape'&&$('main').classList.contains('expanded')){
+    e.preventDefault();expandWindow();return;
+  }
+  if(e.key!=='Enter')return;
   if(e.metaKey||e.ctrlKey){e.preventDefault();check();return}
   if(e.target.dataset.i===undefined)return;
   e.preventDefault();
@@ -110,10 +229,10 @@ document.addEventListener('keydown',e=>{
 });
 $('#check').onclick=check;
 $('#show').onclick=()=>{
-  const anchor=[...document.querySelectorAll('.line')].find(row=>row.getBoundingClientRect().bottom>100);
+  const anchor=firstVisible();
   const old=anchor?.getBoundingClientRect().top;
   revealed=!revealed;refresh();persist();
-  if(anchor)window.scrollBy(0,anchor.getBoundingClientRect().top-old);
+  if(anchor)screenPane.scrollTop+=anchor.getBoundingClientRect().top-old;
 };
 $('#new').onclick=next;
 $('#topic').innerHTML='<option value="">All principles</option>'+topics.map((t,i)=>'<option value="'+i+'">P'+i+' · '+t+'</option>').join('');

@@ -1,8 +1,10 @@
 # Unix practice
 
-Open **index.html**. The app is a single, offline Bash transcript with 12–15 missing commands. Use later evidence to infer earlier changes. Each blank represents one command or pipeline, and each transcript starts in a fresh simulated session.
+Open **index.html**. The app is a single, offline Bash transcript with 12–15 missing commands. Type directly on the underlines after the dollar prompts. Use later evidence to infer earlier changes. Each blank represents one command or pipeline, and each transcript starts in a fresh simulated session.
 
 - **Enter** moves to the next blank. **Shift+Enter** goes back. **⌘ Enter** or **Ctrl+Enter** checks entered answers. Enter on the final blank also checks them.
+- **Ctrl+A** on Mac moves to the start of a command. **Ctrl+E** moves to the end. **Ctrl+U** and **Ctrl+K** cut to the start and end, respectively. **Ctrl+Y** pastes the last such cut. This buffer stays in the tab.
+- **Expand terminal** in the title bar gives the transcript more space. Double-clicking the title bar also toggles this view. Press **Escape** to restore it.
 - **New transcript** changes the setup, transformations, and final task. If you were typing, Undo is available briefly. Only the active transcript is saved locally. There are no accounts or progress screens.
 - **Check answers** compares individual blanks against the evidence. **Compare answer** opens one explanation after an unmatched answer. **Show answers** reveals all worked solutions without replacing your entries.
 - **Command guide** searches commands, examples, shortcuts, and operators. Escape closes it.

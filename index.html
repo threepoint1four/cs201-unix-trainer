@@ -17,8 +17,17 @@
       <button id="new"><svg viewBox="0 0 24 24"><path d="M20 10a8 8 0 0 0-14-3L3 10m0-6v6h6M4 14a8 8 0 0 0 14 3l3-3m0 6v-6h-6"/></svg>New transcript</button>
     </div>
   </header>
-  <div id="intro"></div>
-  <section id="terminal" aria-label="Practice transcript"></section>
+  <section class="window" aria-label="Bash terminal">
+    <div class="bar">
+      <div class="lights" aria-hidden="true"><i></i><i></i><i></i></div>
+      <span class="caption"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 6a2 2 0 0 1 2-2h6l2 2h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2Z"/></svg>student@zoo — bash<span id="geometry"></span></span>
+      <button id="expand" title="Expand terminal" aria-label="Expand terminal" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M4 10V4h6M14 4h6v6M20 14v6h-6M10 20H4v-6"/></svg></button>
+    </div>
+    <div id="screen" role="region" aria-label="Practice transcript" tabindex="0">
+      <div id="intro"></div>
+      <div id="terminal"></div>
+    </div>
+  </section>
   <footer>
     <span id="message" role="status"></span>
     <div class="actions"><button id="show">Show answers</button><button id="check" class="primary">Check answers</button></div>
