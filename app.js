@@ -36,6 +36,7 @@ function start(saved){
 function displayTest(){
   const saved=batch.items[batch.pos];
   sheet=generate(saved.seed,saved.prior,saved.settings);
+  batch.recent=remember(batch.recent||[],sheet);
   answers=saved?.answers||sheet.questions.map(()=>'');
   marks=saved?.marks||sheet.questions.map(()=>'');
   revealed=saved?.revealed||false;
@@ -180,7 +181,7 @@ function next(count,total){
   clearTimeout(undoTimer);
   const changed=count!==sheet.questions.length||total!==batch.items.length;
   previous=changed||batch.items.some(item=>item.answers?.some(a=>a.trim()))?batch:null;
-  start(newSet(count,total,sheet.plan,sheet.level,batch.deck));
+  start(newSet(count,total,sheet.plan,sheet.level,batch.deck,batch.recent));
   undoTimer=setTimeout(()=>{if(previous){previous=null;refresh()}},15000);
 }
 function jump(pos){
@@ -310,8 +311,10 @@ try{
   // Only refresh untouched sets from older builds. A saved answer always
   // reopens beside the transcript it was written for.
   const old=current?.items||(current?[current]:[]);
-  if(old.length&&!old[0].settings?.style&&!old.some(t=>t.answers?.some(a=>a.trim()))){
-    current=newSet(old[0].settings?.count||12,old.length);
+  if(old.length&&!old[0].settings?.mix&&!old.some(t=>t.answers?.some(a=>a.trim()))){
+    const item=old[current.pos||0];
+    const last=generate(item.seed,item.prior,item.settings);
+    current=newSet(old[0].settings?.count||12,old.length,last.plan,last.level,[],[signature(last)]);
   }
   start(current);
 }catch{start()}

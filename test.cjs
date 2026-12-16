@@ -2,8 +2,8 @@ const fs=require('node:fs');
 const vm=require('node:vm');
 const assert=require('node:assert/strict');
 const src=['guide','grade','practice','transcript','generator'].map(n=>fs.readFileSync(__dirname+'/'+n+'.js','utf8')).join('\n');
-const {generate,accepted,runFilters,GUIDE,drawLevels,complexity,newSet}=vm.runInNewContext(
-  src+'\n({generate,accepted,runFilters,GUIDE,drawLevels,complexity,newSet})',{crypto:require('node:crypto').webcrypto});
+const {generate,accepted,runFilters,GUIDE,drawLevels,complexity,newSet,signature,remember,PRACTICE_GROUPS}=vm.runInNewContext(
+  src+'\n({generate,accepted,runFilters,GUIDE,drawLevels,complexity,newSet,signature,remember,PRACTICE_GROUPS})',{crypto:require('node:crypto').webcrypto});
 const plans=new Set(),lengths=new Set(),commands=new Set();
 let last=[],total=0,streams=0;
 for(let i=0;i<3000;i++){
@@ -179,3 +179,56 @@ for(const level of [0,1,2,3]){
   assert.ok(accepted(q[11].answers[0].replaceAll("'",''),q[11]));
 }
 console.log('2400 course transcripts,',totals.reduce((a,b)=>a+b),'short answers,',forms.size,'12-blank plans and past-final checks passed.');
+
+// The mix is chosen before a test is opened. A stored recipe must replay
+// exactly, even if opened out of order or after a reload.
+const families=new Set();
+function checkMix(s){
+  assert.equal(s.questions.length,s.lines.filter(line=>line.index!==undefined).length);
+  assert.equal(new Set(s.plan).size,s.plan.length);
+  assert.equal(s.plan.length,Math.ceil(s.questions.length/3));
+  let idx=0;
+  for(const line of s.lines){
+    assert.ok(line.output.every(v=>typeof v==='string'&&!v.includes('undefined')));
+    if(line.command)continue;
+    assert.equal(line.index,idx++);
+    const q=s.questions[line.index];
+    assert.equal(q.stage,line.stage);
+    assert.doesNotMatch(q.answers[0],/^echo\b|[|;`]|\$\(|2>|&&/);
+    assert.ok(q.answers[0].length<=40,q.answers[0]);
+    assert.ok(q.why.length>15);
+    for(const ans of q.answers)assert.ok(accepted(ans,q),ans);
+    assert.ok(!accepted('',q)&&!accepted(q.answers[0]+' ; extra',q));
+  }
+  for(const op of signature(s).commands)families.add(op);
+}
+for(const topic of PRACTICE_GROUPS.flat()){
+  for(let seed=0;seed<28;seed++){
+    const s=generate(seed,[],{style:'course',mix:[topic],count:3,level:seed%4});
+    checkMix(s);
+  }
+}
+assert.ok(families.size>=50);
+for(const key of ['source','fg','bg','chmod','chgrp','ls','date','tar','find','who','uniq','tr','groups','sort','alias','type','unset']){
+  assert.ok(families.has(key),key);
+}
+let recent=[],priorPlan=[],index=0,sourceAt=-12;
+for(const count of [8,12,16,24,...sizes]){
+  const series=newSet(count,12,priorPlan,undefined,[],recent);
+  for(const item of series.items){
+    const sheet=generate(item.seed,item.prior,item.settings);
+    assert.equal(sheet.questions.length,count);
+    assert.ok(sheet.plan.every(topic=>!priorPlan.includes(topic)));
+    checkMix(sheet);
+    const stored=JSON.parse(JSON.stringify(item));
+    assert.equal(JSON.stringify(sheet),JSON.stringify(generate(stored.seed,stored.prior,stored.settings)));
+    if(signature(sheet).commands.includes('source')){
+      assert.ok(index-sourceAt>=12);
+      sourceAt=index;
+    }
+    priorPlan=sheet.plan;recent=remember(recent,sheet);
+    assert.ok(recent.length<=11);
+    index++;
+  }
+}
+console.log(PRACTICE_GROUPS.flat().length,'topics,',families.size,'command types and',index,'tests across sets passed rotation, replay and source spacing.');

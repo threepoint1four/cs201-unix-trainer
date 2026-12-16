@@ -26,29 +26,95 @@ function drawLevels(length,last,random=Math.random){
   return sequence;
 }
 
-// Persist the recipe for each transcript. Only the displayed one needs the
-// question text, filter inputs, and explanations in memory.
-function newSet(count,length,prior=[],last,remaining=[]){
+// Separate the commands being practiced from their operands. For example,
+// "source ./date" and ". ./test" are one skill even though the text differs.
+function signature(sheet){
+  const commands=sheet.questions.map(q=>{
+    const cmd=q.answers[0].split(/\s/)[0];
+    if(/^[A-Za-z_]\w*=/.test(cmd))return 'assignment';
+    return cmd==='.'?'source':cmd;
+  });
+  return {seed:sheet.seed,topics:sheet.plan,commands};
+}
+function remember(recent,sheet){
+  return [...recent.filter(x=>x.seed!==sheet.seed),signature(sheet)].slice(-11);
+}
+
+// Each group contains mutually exclusive ways to test a related skill.
+// A shuffled plan is scored using the actual blanks, after hiding commands.
+const PRACTICE_GROUPS=[
+  ['inspect','read','where'],['jobs','resume'],['copies'],['shell'],
+  ['permissions','mode'],['paths','parent'],['search'],['edits','compare'],
+  ['system','account'],['catalog'],['move'],['hidden'],['variables'],
+  ['aliases'],['login','machine'],['sort'],['fields'],['case'],
+  ['archive','links'],['lookup'],['cleanup'],['redirect'],['locate']
+];
+function drawTest(count,level,prior,recent){
+  const parts=Math.ceil(count/3);
+  const previous=new Set([...prior,...(recent.at(-1)?.topics||[])]);
+  const used=new Map(),cost=new Map();
+  const weight=(map,key,n)=>map.set(key,(map.get(key)||0)+n);
+  for(const [age,item] of recent.slice().reverse().entries()){
+    for(const op of item.commands)weight(cost,op,[45,13,7,4,3][age]??1);
+    for(const topic of item.topics)weight(used,topic,[30,11,6,4,3][age]??1);
+  }
+  const candidates=PRACTICE_GROUPS.map(group=>group.filter(t=>
+    !previous.has(t)&&!(t==='shell'&&cost.has('source'))&&
+    !(level<2&&['links','archive','fields','case','variables','resume','locate'].includes(t))
+  )).filter(group=>group.length);
+  const start=crypto.getRandomValues(new Uint32Array(1))[0];
+  let best,lowest=Infinity;
+  for(let i=0;i<36;i++){
+    const ranked=candidates.map(group=>{
+      const topic=group[Math.floor(Math.random()*group.length)];
+      return {topic,rank:Math.random()*8+(used.get(topic)||0)};
+    }).sort((a,b)=>a.rank-b.rank);
+    const mix=[];
+    for(const {topic} of ranked){
+      // Keep the less common tools in the rotation without concentrating
+      // them into one disproportionately hard test.
+      const bonus=['archive','links','fields','case','locate'];
+      if(bonus.includes(topic)&&mix.filter(t=>bonus.includes(t)).length>=Math.ceil(parts/4))continue;
+      mix.push(topic);
+      if(mix.length===parts)break;
+    }
+    // Metadata and introductory listings describe the initial directory.
+    const opener=mix.findIndex(t=>PRACTICE_GROUPS[0].includes(t));
+    if(opener>0)[mix[0],mix[opener]]=[mix[opener],mix[0]];
+    const settings={count,level,style:'course',mix};
+    const seed=(start+i)>>>0;
+    const sheet=generate(seed,prior,settings);
+    const record=signature(sheet);
+    let score=mix.reduce((sum,t)=>sum+(used.get(t)||0),0);
+    const unique=new Set();
+    for(const op of record.commands){
+      score+=(cost.get(op)||0)+(unique.has(op)?85:0);
+      unique.add(op);
+    }
+    if(score<lowest){
+      best={recipe:{seed,prior,settings},sheet};
+      lowest=score;
+      if(!score)break;
+    }
+  }
+  return best;
+}
+
+// Build the whole set against the predicted order, but remember only tests
+// actually opened when deciding what the next New test/New set should show.
+function newSet(count,length,prior=[],last,remaining=[],recent=[]){
   if(!Number.isInteger(length)||length<1||length>MAX_TESTS)throw RangeError('Invalid test count');
   let deck=[];
   if(length===1)deck=remaining.length?[...remaining]:drawLevels(20,last);
   const levels=length===1?[deck.shift()]:drawLevels(length,last);
-  const used=new Set();
+  let history=recent;
   const items=levels.map(level=>{
-    const classic=count===12&&typeof prior[0]!=='string';
-    const settings={level,count,classic,style:'course'};
-    const startingSeed=crypto.getRandomValues(new Uint32Array(1))[0];
-    let candidate;
-    for(let i=0;i<12;i++){
-      candidate=generate((startingSeed+i)>>>0,prior,settings);
-      if(!used.has(candidate.plan.join()))break;
-    }
-    used.add(candidate.plan.join());
-    const item={seed:candidate.seed,prior,settings};
-    prior=candidate.plan;
-    return item;
+    const {recipe,sheet}=drawTest(count,level,prior,history);
+    history=remember(history,sheet);
+    prior=sheet.plan;
+    return recipe;
   });
-  return {items,pos:0,deck};
+  return {items,pos:0,deck,recent};
 }
 
 // Rate the actual operation. A short command can require tracking a previous

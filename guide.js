@@ -138,6 +138,8 @@ const GUIDE = [
   [5, '$PATH', 'Read the colon-separated directory list searched from left to right for external commands.', 'echo "$PATH"'],
   [5, 'which', 'Search the executable path for a program and print its location when found.', 'which racket'],
   [5, 'alias', 'Define a command shortcut without spaces around the equals sign. With no arguments, list defined shortcuts.', "alias ll='ls -l'"],
+  [5, 'unalias', 'Remove a shortcut from the current shell. The command it pointed to is unchanged.', 'unalias ll'],
+  [5, 'printenv', 'Print the value of an exported environment variable. A variable local to the parent shell will not appear.', 'printenv USER'],
   [5, 'type', 'Ask Bash how a name resolves, such as an alias, builtin, function or executable path.', 'type cd'],
   [5, 'apropos', 'Search manual page names and short descriptions by keyword.', 'apropos directory'],
   [5, '$HOME', 'Read the home directory path stored for the user.', 'echo "$HOME"'],

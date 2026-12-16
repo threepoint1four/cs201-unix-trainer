@@ -15,9 +15,13 @@
 
 The [Fall 2026 final review](https://zoo.cs.yale.edu/classes/cs201/fall_2026/lectures/1211.html) specifies Unix through Principle 6. The guide follows the [course Unix notes](https://zoo.cs.yale.edu/classes/cs201/UNIX.html). The original exercises use the missing-command format of Yale’s [Part 3](https://zoo.cs.yale.edu/classes/cs201/fall_2026/lectures/UNIXPart3.redacted), [Part 4](https://zoo.cs.yale.edu/classes/cs201/fall_2026/lectures/UNIXPart4.redacted), [Part 5](https://zoo.cs.yale.edu/classes/cs201/fall_2026/lectures/UNIXPart5.redacted), and [Part 6](https://zoo.cs.yale.edu/classes/cs201/fall_2026/lectures/UNIXPart6.redacted) practice transcripts. Independent study material, with no official exam prediction.
 
-A first run with 12 blanks follows the structure of the Unix question on printed page 15 of a past CS 2010 final. The transcript uses fresh data and fictional accounts. No exam scans or student submissions are included. As in that question, avoid `echo` in your answers. A visible `echo` may still tell you what a previous assignment did.
+The format follows the Unix question on printed page 15 of a past CS 2010 final. The transcript uses fresh data and fictional accounts. No exam scans or student submissions are included. As in that question, avoid `echo` in your answers. A visible `echo` may still tell you what a previous assignment did.
+
+New tests draw from 32 topics. The trainer compares the commands hidden in each possible transcript, ignoring changes in filenames and arguments. It avoids the previous test’s topics and favors commands you have seen less often. After a `source` blank, the next 11 tests in sequence use other skills. This works both inside a set and across individual tests. The recent command names stay in local browser storage.
 
 Other draws mix those tasks with exercises inspired by Yale’s [sample Unix transcript](https://zoo.cs.yale.edu/classes/cs201/spring_2025/lectures/mt2.script), its [worked answers](https://zoo.cs.yale.edu/classes/cs201/spring_2025/lectures/mt2.script.answer), and the [extra Unix questions in the review slides](https://zoo.cs.yale.edu/classes/cs201/fall_2025/lectures/CS201MT2review4up.pdf#page=20). Look for clues close to each blank. A process ID connects a background job to its entry in `ps`. Two listings can show which file’s timestamp changed. The commands printed near the start can explain several lines of output near the end.
+
+Examples from the [course review](https://zoo.cs.yale.edu/classes/cs201/fall_2025/lectures/midterm2review.pdf#page=82) and [Unix notes](https://zoo.cs.yale.edu/classes/cs201/UNIX.html) also inform the exercises on file modes, redirection, aliases, and foreground and background jobs.
 
 The 8, 12, and 16 test presets put three quarters of each set at Core or Medium. For example, a set of eight has one Warm-up, three Core, three Medium, and one Medium+ test, shuffled. Single tests use the same mix over 20 draws. The levels estimate how much evidence you have to combine. At the upper end, you might distinguish two jobs or work out the order of the files in a comparison. None of the new exercises require a pipeline.
 
@@ -25,7 +29,7 @@ Assume Bash with GNU utilities, C ordering, newline-terminated text, simulated m
 
 ## Development
 
-No dependencies are needed to use the trainer. With Node installed, run `node test.cjs` to exercise 2,400 current tests, 5,400 older sessions, the difficulty distribution, and the grader. Use `node bundle.cjs` to produce a self-contained ZooShell.html. The optional `node tests/browser.cjs` smoke test uses Playwright and Chrome. It accepts an alternate HTML file path as its first argument.
+No dependencies are needed to use the trainer. With Node installed, run `node test.cjs` to check each topic, command variety across sets, saved transcripts, the difficulty distribution, and the grader. Use `node bundle.cjs` to produce a self-contained ZooShell.html. The optional `node tests/browser.cjs` smoke test uses Playwright and Chrome. It accepts an alternate HTML file path as its first argument.
 
 The current exercises live in transcript.js. The generator.js entry point also replays older saved sessions. The file practice.js draws difficulty levels, chooses blanks, and assembles sets. The grader in grade.js implements a restricted in-memory filter model. The searchable reference is in guide.js. Keyboard controls, session state, rendering and feedback are in app.js.
 

@@ -18,11 +18,13 @@ const {resolve}=require('node:path');
     const input=i=>page.locator('[data-i="'+i+'"]');
     const visible=async selector=>assert.ok(await page.locator(selector).isVisible());
     await assertPage('sheet.questions.length===12&&batch.items.length===1');
-    await assertPage('sheet.course&&sheet.plan.join()==="inspect,jobs,copies,shell"');
+    await assertPage('sheet.course&&!!batch.items[0].settings.mix');
     await assertPage('document.querySelector("#intro").textContent.includes("without echo")');
     assert.equal(await page.locator('#intro #keys').innerText(),'# Enter next · Shift+Enter back · ⌘+Enter check');
     await assertPage('message.textContent===""');
     await assertPage('$("#intro").offsetHeight===parseFloat(getComputedStyle($("#intro")).lineHeight)');
+    // Load the fixed reference example to exercise its two common mistakes.
+    await page.evaluate('start({seed:401,prior:[],settings:{style:"course",level:2,count:12,classic:true}})');
     await click('check');await assertPage('message.textContent.includes("Enter a command")');
     const reviewKeys=await page.evaluate('sheet.questions.map(q=>q.answers[0])');
     for(let i=0;i<reviewKeys.length;i++)await input(i).fill(reviewKeys[i]);
@@ -33,6 +35,11 @@ const {resolve}=require('node:path');
     await input(3).fill(reviewKeys[3].replace(' &',''));
     await click('check');await assertPage('marks[2]==="no"&&marks[3]==="no"');
     await click('show');await visible('#line2 code');await click('show');
+    for(let i=0;i<11;i++){
+      await click('new');
+      await assertPage('!signature(sheet).commands.includes("source")');
+      if(i===4)await page.reload();
+    }
     // Refresh an older untouched batch while retaining its dimensions.
     await page.evaluate(`localStorage.setItem(storage,JSON.stringify({
       items:Array.from({length:8},(_,i)=>({seed:i,prior:[],settings:{level:2,count:16}})),pos:0,deck:[]
@@ -147,7 +154,7 @@ const {resolve}=require('node:path');
         const before=await page.evaluate('sheet.plan');
         await click('new');
         const after=await page.evaluate('sheet.plan');
-        assert.ok(after.every((x,j)=>x!==before[j]));
+        assert.ok(after.every(x=>!before.includes(x)));
         await assertPage('document.documentElement.scrollWidth<=innerWidth');
         await assertPage('document.querySelectorAll(".blank").length===answers.length');
         await assertPage('!document.querySelector("#terminal").innerText.includes("undefined")');
