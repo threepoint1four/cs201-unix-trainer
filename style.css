@@ -58,7 +58,8 @@ svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke
   font-kerning:none;tab-size:8;scroll-padding-block:calc(var(--lh) * 3);
   outline-offset:-2px;
 }
-#intro{color:#909aa8;min-height:var(--lh);margin-bottom:var(--lh)}
+#intro{display:flex;flex-wrap:wrap;justify-content:space-between;column-gap:2ch;color:#909aa8;font-size:14px;margin-bottom:var(--lh)}
+#keys kbd{font:inherit;color:#bbc6d4}
 #screen ::selection{background:#18497c;color:white}
 .line{position:relative}
 .command,.out,.mirror,.command textarea{white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-all}
@@ -115,8 +116,8 @@ summary{color:#bad3ef;cursor:pointer;width:fit-content}
 .reason small{display:block}
 footer{padding:17px 0 clamp(15px,3.3vh,36px);gap:12px}
 #message{font-size:13px;color:var(--muted);gap:6px}
-kbd{font:12px var(--mono);color:#bfc6d0;padding:2px 5px;background:#161a20;border-radius:5px;border:1px solid var(--edge)}
-.space{width:4px}
+#message:empty{display:none}
+footer .actions{margin-left:auto}
 #undo{background:none;border:none;color:var(--blue);padding:3px;font-size:13px}
 .primary{background:#00356b;border-color:#225892;color:white;font-weight:600;padding:10px 18px}
 .primary:hover{background:#094983}
@@ -141,8 +142,6 @@ pre{margin:5px 0 0;white-space:pre-wrap;overflow-wrap:anywhere;color:#e8ebef}
  .course{display:none}h1{font-size:20px}header{padding:16px 0}
  #screen{padding:12px 16px;font-size:14px;--lh:21px}
  button{font-size:13px;padding:9px 10px}
- #message:has(kbd){display:none}
- footer .actions{margin-left:auto}
  #message{font-size:12px}
 }
 @media(max-width:560px){
@@ -164,6 +163,11 @@ pre{margin:5px 0 0;white-space:pre-wrap;overflow-wrap:anywhere;color:#e8ebef}
  footer .actions{width:100%;justify-content:space-between}
  #entries section{grid-template-columns:1fr;gap:5px}
  dialog{padding:14px}.tools{flex-wrap:wrap}.tools input,.tools select{width:100%;font-size:16px;flex:auto}
+}
+@media(max-width:425px){
+ #keys{font-size:12px}
+ #keys kbd span{display:none}
+ #keys kbd:has(span)::after{content:"↵"}
 }
 @media(pointer:coarse) and (max-width:560px){
  #screen{font-size:16px}

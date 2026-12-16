@@ -9,7 +9,6 @@ const message=$('#message');
 const guide=$('#guideDialog');
 const options=$('#options');
 let batch,sheet,answers,marks,revealed,previous=null,undoTimer;
-const shortcut='<kbd>Enter</kbd> Next blank <span class="space"></span><kbd>⌘ ↵</kbd> Check';
 function persist(){
   Object.assign(batch.items[batch.pos],{answers,marks,revealed});
   try{localStorage.setItem(storage,JSON.stringify(batch))}catch{}
@@ -48,8 +47,7 @@ function displayTest(){
   $('#prevTest').disabled=batch.pos===0;
   $('#nextTest').disabled=batch.pos===total-1;
   const level=sheet.course?LEVELS[sheet.level]:'Saved test';
-  const task=count===1?'the missing command':count+' missing commands';
-  $('#intro').textContent='# '+level+' · Fill in '+task+(sheet.course?' without echo.':'.');
+  $('#task').textContent='# '+level+' · '+blanks+(sheet.course?' without echo':'');
   terminal.innerHTML=sheet.lines.map(line=>{
     const i=line.index;
     const blank=i!==undefined;
@@ -153,7 +151,7 @@ function refresh(){
   $('#show').setAttribute('aria-pressed',revealed);
   if(previous)message.innerHTML=$('#newLabel').textContent+' <button id="undo">Undo</button>';
   else if(tried)message.textContent=right+' / '+sheet.questions.length+' matched'+(tried<sheet.questions.length?' · '+(sheet.questions.length-tried)+' unchecked':'');
-  else message.innerHTML=shortcut;
+  else message.textContent='';
 }
 function focusAt(i){
   const el=$('[data-i="'+i+'"]');
@@ -203,7 +201,7 @@ terminal.addEventListener('input',e=>{
   answers[i]=input.value;
   drawEditor(input);
   if(marks[i]||previous){marks[i]='';previous=null;refresh()}
-  else if(!marks.some(Boolean)&&!message.querySelector('kbd'))message.innerHTML=shortcut;
+  else if(message.textContent&&!marks.some(Boolean))message.textContent='';
   persist();
 });
 // Bash-style line editing. The cut buffer stays in this tab.

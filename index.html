@@ -30,7 +30,10 @@
       <button id="expand" title="Expand terminal" aria-label="Expand terminal" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M4 10V4h6M14 4h6v6M20 14v6h-6M10 20H4v-6"/></svg></button>
     </div>
     <div id="screen" role="region" aria-label="Practice transcript" tabindex="0">
-      <div id="intro"></div>
+      <div id="intro">
+        <span id="task"></span>
+        <span id="keys" title="Enter moves forward, Shift+Enter goes back, Command+Enter or Ctrl+Enter checks answers"># <kbd>Enter</kbd> next · <kbd>Shift<span>+Enter</span></kbd> back · <kbd>⌘<span>+Enter</span></kbd> check</span>
+      </div>
       <div id="terminal"></div>
     </div>
   </section>
